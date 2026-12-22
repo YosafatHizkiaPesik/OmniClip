@@ -599,6 +599,33 @@ di menu). Hasil angka tiap tes ditulis juga di JOB-4.md bagian 24.
   - Diharapkan: tujuh langkah cara pakai; tidak ada label "beta" lagi; pesan
     pemeriksa dan kabar pekerjaan Montase berbahasa Inggris.
 
+### Tambahan 22 Desember 2026: klip lebih menarik (cabang `peningkatan-klip`)
+
+- [ ] **103. Waktu subtitle.** Analisis video YouTube BARU yang punya jeda
+  bicara jelas (podcast, bukan musik). Putar satu klip di Studio.
+  - Diharapkan: sorotan kata tidak tertahan di kata terakhir sebelum jeda, dan
+    baris baru tidak muncul sebelum orangnya mulai bicara. Log menulis
+    "Waktu kata dirapikan: … ujung dipotong".
+- [ ] **104. Kata penting.** Klip dari analisis baru → tab Gaya → preset
+  **Gaya editor**. Pilih satu baris di tab Subtitle.
+  - Diharapkan: sebagian baris (paling banyak separuh) punya satu kata hijau
+    yang sedikit lebih besar, di pratinjau DAN di hasil render. Tombol kata di
+    bawah baris terpilih menyalakan/mematikan tandanya.
+- [ ] **105. Animasi campur.** Tab Gaya → Posisi & animasi → **Campur**.
+  - Diharapkan: baris berurutan masuk dengan cara berbeda; baris berkata
+    penting memantul; pratinjau sama dengan render.
+- [ ] **106. Efek suara otomatis.** Ambil 3-4 efek dari papan suara (whoosh,
+  vine boom, tawa, ding). Di rak Efek suara pastikan perannya benar. Pasang
+  punch-in, lalu panel Sisipan → **Usulkan efek**.
+  - Diharapkan: efek bertanda "otomatis" dengan alasan muncul di daftar
+    Sisipan, tidak lebih rapat dari satu tiap ±5 detik; menekan lagi
+    menggantinya, tidak menumpuk.
+- [ ] **107. Teaser.** Tab Batas → **Cari teaser** pada klip yang punya
+  kalimat kuat di tengah.
+  - Diharapkan: kalimatnya disebut beserta alasannya; **Pasang teaser**
+    menaruhnya sebagai segmen pertama, subtitle ikut, dan menghapus segmen
+    pertama membatalkannya.
+
 **Sesudah semua tes Montase lolos:** buat tag `v1.4.0` (versi sudah 1.4.0 di
 `version.py`); build rilisnya menerbitkan pembaruan ke semua pemasangan.
 

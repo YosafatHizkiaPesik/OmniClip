@@ -237,6 +237,32 @@ ketajamannya ada di hulu — sumber 1440p atau 4K.
 
 ---
 
+## 1.6 Klip lebih menarik (22 Desember 2026, cabang `peningkatan-klip`)
+
+Diminta pemiliknya: variasi subtitle dan animasi, efek suara seperti klip
+suntingan tangan, subtitle yang lebih tepat waktu, dan hook yang lebih kuat.
+
+- **Waktu kata** (`services/selaras_waktu.py`): ujung kata dipotong ke akhir
+  bunyinya dan awal kata digeser ke awal bunyinya, dari jejak kekerasan 20 ms.
+  Hanya hening yang jelas yang dipakai; blok tanpa rentang dinamik (musik
+  terus-menerus) dilewati. Sekali saat transkrip baru disimpan. Setelan
+  `subtitle.selaras_waktu` (bawaan nyala) belum punya sakelar di Pengaturan.
+- **Kata penting** (`services/kata_tekan.py`): satu kata per baris bertanda
+  `tekan`, digambar dengan `tekan_warna`/`tekan_skala`. Setelan
+  `subtitle.kata_tekan` mengatur usulan otomatisnya.
+- **Animasi campur**: rumusnya kembar di `subtitles.animasi_campur` dan
+  `ClipPreview.animasiCampur`; uji keduanya memakai urutan yang sama.
+- **Efek suara otomatis** (`services/efek_otomatis.py`): TANPA suara bawaan,
+  sesuai keputusan 30 September. Memakai efek pustaka pengguna menurut peran
+  (`aset.PERAN`), yang ditebak dari nama berkas dan bisa diganti.
+- **Teaser dan teks hook** (`services/teaser.py`): kalimat terkuat di dalam
+  klip diusulkan sebagai segmen pertama; teks hook memakai penilai yang sama.
+
+Yang belum: sinyal tawa (YAMNet) untuk MEMILIH klip dari video penuh. Saat
+ini tawa hanya dipakai di dalam klip yang sudah dipilih.
+
+---
+
 # BAGIAN 2 — Langkah mengurus izin unggah otomatis
 
 Bagian ini yang perlu diurus pemiliknya sendiri. Tidak ada kode yang bisa
