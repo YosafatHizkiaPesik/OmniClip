@@ -826,6 +826,14 @@ const GAYA_DASAR = {
 
 export const STYLE_PRESETS = [
   // --- Populer ---------------------------------------------------------------
+  // Gaya klip suntingan tangan: kata yang diucapkan memantul kuning, satu kata
+  // penting per baris hijau dan lebih besar, dan tiap baris masuk dengan cara
+  // yang berbeda. Memakai kata penting dan animasi campur (22 Desember 2026).
+  { id: 'gaya_editor', kategori: 'gs.k_populer', label: 'tema_sub.gaya_editor', hint: 'tema_sub.gaya_editor_ket',
+    aksen: ['tekan_warna'],
+    patch: { size: 92, highlight: '#FFE500', font: 'Montserrat', uppercase: true, animation: 'campur',
+             outline_px: 8, shadow_px: 4, sorot: 'pop', tekan: true, tekan_warna: '#3DFF7A',
+             tekan_skala: 118 } },
   { id: 'kotak_sorot', kategori: 'gs.k_populer', label: 'tema_sub.kotak_sorot', hint: 'tema_sub.kotak_sorot_ket',
     aksen: ['kotak_warna', 'highlight'],
     patch: { size: 86, highlight: '#FFE500', font: 'Montserrat', uppercase: true, animation: 'pop_in',

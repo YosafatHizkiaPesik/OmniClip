@@ -34,6 +34,9 @@ TEMA: dict[str, str] = {
     # Katalog 17 Oktober 2026: satu MODEL satu tema; warnanya diatur terpisah
     # di Studio. Id lama (kotak_kuning, neon_biru, ...) dipetakan antarmuka ke
     # model barunya (ALIAS_TEMA di EditorPanels.jsx).
+    "gaya_editor": "satu kata penting per baris berwarna lain dan tiap baris masuk "
+                   "berbeda, seperti klip suntingan tangan; cocok untuk podcast, "
+                   "motivasi, bisnis, dan cerita yang punya angka atau kata kuat",
     "kotak_sorot": "kata yang diucapkan diberi kotak berwarna; paling umum di TikTok, "
                    "cocok untuk hampir semua podcast dan obrolan",
     "kotak_pantul": "kotak yang membesar sesaat dan baris memantul; cocok untuk konten "

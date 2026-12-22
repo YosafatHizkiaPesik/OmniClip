@@ -2005,6 +2005,8 @@ export default {
   'gs.miring': "Huruf miring",
   'tema_sub.kotak_sorot': "Kotak sorot",
   'tema_sub.kotak_sorot_ket': "kata yang diucapkan diberi kotak berwarna; paling umum di TikTok",
+  'tema_sub.gaya_editor': "Gaya editor",
+  'tema_sub.gaya_editor_ket': "kata yang diucapkan memantul, satu kata penting per baris berwarna lain, tiap baris masuk berbeda",
   'tema_sub.kotak_pantul': "Kotak memantul",
   'tema_sub.kotak_pantul_ket': "kotak yang membesar sesaat, baris memantul masuk; keras dan bertenaga",
   'tema_sub.bayang_tegas': "Bayangan tegas",

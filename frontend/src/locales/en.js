@@ -2004,6 +2004,8 @@ export default {
   'gs.miring': "Italic",
   'tema_sub.kotak_sorot': "Highlight box",
   'tema_sub.kotak_sorot_ket': "the spoken word gets a colored box; the most common on TikTok",
+  'tema_sub.gaya_editor': "Editor style",
+  'tema_sub.gaya_editor_ket': "the spoken word pops, one key word per line in another color, every line enters differently",
   'tema_sub.kotak_pantul': "Bouncing box",
   'tema_sub.kotak_pantul_ket': "a box that pops, lines bounce in; loud and energetic",
   'tema_sub.bayang_tegas': "Hard shadow",
