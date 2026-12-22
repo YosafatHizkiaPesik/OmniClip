@@ -167,6 +167,21 @@ async def pindah_rak(aset_id: str, body: RakModel):
     return data
 
 
+class PeranModel(BaseModel):
+    # "" = efek ini tidak dipakai penempatan otomatis.
+    peran: str = Field("", max_length=16)
+
+
+@router.patch("/{aset_id}/peran")
+async def setel_peran(aset_id: str, body: PeranModel):
+    """Memberi efek suara perannya untuk penempatan efek otomatis."""
+    data = await asyncio.to_thread(aset_svc.setel_peran, aset_id, body.peran)
+    if data is None:
+        raise NotFound("Efek tidak ditemukan, perannya tidak dikenal, "
+                       "atau berkas ini bukan suara.")
+    return data
+
+
 @router.delete("/{aset_id}")
 async def hapus_aset(aset_id: str):
     if not await asyncio.to_thread(aset_svc.hapus, aset_id):

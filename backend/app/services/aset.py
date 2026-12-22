@@ -53,6 +53,41 @@ def kategori_awal(jenis: str, durasi: float) -> str:
         return "media"
     return "musik" if float(durasi or 0.0) >= DETIK_MUSIK else "efek"
 
+
+# --- Peran efek suara ------------------------------------------------------------
+#
+# Untuk penempatan otomatis (services/efek_otomatis.py), tiap efek di pustaka
+# pengguna bisa diberi PERAN: momen seperti apa yang cocok untuknya. Efeknya
+# tetap milik pengguna, diimpor sendiri dari papan suara atau berkasnya; yang
+# ditambahkan di sini hanya label "dipakai untuk apa", supaya mesin tahu suara
+# mana yang ditaruh saat gambar membesar dan mana saat orang tertawa.
+#
+#   transisi  : whoosh/swoosh, saat gambar berpindah atau membesar
+#   penekanan : pop/ding/klik, pada kata penting
+#   tawa      : rekaman tawa, sesudah momen lucu
+#   kaget     : dentum/boom/vine, pada teriakan atau kejutan
+PERAN = ("transisi", "penekanan", "tawa", "kaget")
+
+# Tebakan awal dari NAMA berkasnya. Papan suara memberi nama yang cukup jujur
+# ("Whoosh Sound Effect", "Vine Boom", "Ketawa Sule"), jadi tebakan ini benar
+# untuk sebagian besar efek; yang meleset dipindahkan sendiri oleh pengguna,
+# dan pilihannya yang disimpan.
+_POLA_PERAN = (
+    ("transisi", r"whoo?sh|swoo?sh|swish|transisi|transition|woosh|wush|swipe|riser|\bzoom\b"),
+    ("kaget", r"boom|\bvine\b|bruh|kaget|jumpscare|scream|teriak|dun ?dun|thud|\bbass\b|impact|\bhit\b|dentum"),
+    ("tawa", r"tawa|ketawa|laugh|haha|hihi|wkwk|ngakak|\blol\b|sitcom|kekeh"),
+    ("penekanan", r"\bpop\b|\bding\b|\bbell\b|click|klik|\bting\b|pling|bling|notif|\bblip\b|\bbeep\b|sparkle|cring"),
+)
+
+
+def tebak_peran(nama: str) -> str:
+    """Peran dari nama efeknya, atau "" bila namanya tidak memberi petunjuk."""
+    nama = (nama or "").lower()
+    for peran, pola in _POLA_PERAN:
+        if re.search(pola, nama):
+            return peran
+    return ""
+
 # TIDAK ADA EFEK BAWAAN.
 #
 # Dicoba dua kali dan ditolak pemiliknya dua kali. Percobaan pertama
@@ -137,6 +172,11 @@ def daftar() -> list[dict]:
                 if data.get("kategori") not in KATEGORI:
                     data["kategori"] = kategori_awal(
                         data.get("jenis", ""), data.get("durasi", 0.0))
+                # Peran yang belum dipilih pengguna ditebak dari namanya, dan
+                # ditandai sebagai tebakan supaya Studio bisa menyebutnya.
+                if data.get("jenis") == "audio" and "peran" not in data:
+                    data["peran"] = tebak_peran(data.get("nama", ""))
+                    data["peran_tebakan"] = True
                 milik.append(data)
     return efek + milik
 
@@ -161,6 +201,32 @@ def setel_kategori(aset_id: str, kategori: str) -> Optional[dict]:
     except (OSError, json.JSONDecodeError):
         return None
     data["kategori"] = kategori
+    cat.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return data
+
+
+def setel_peran(aset_id: str, peran: str) -> Optional[dict]:
+    """
+    Memberi efek suara perannya untuk penempatan otomatis. "" = tidak dipakai.
+
+    Pilihan pengguna disimpan di catatan asetnya dan mengalahkan tebakan nama,
+    termasuk pilihan kosong: efek yang sengaja dikeluarkan dari penempatan
+    otomatis tidak boleh masuk lagi hanya karena namanya mengandung "pop".
+    """
+    if peran not in PERAN and peran != "":
+        return None
+    pth = jalur(aset_id)
+    if pth is None or aset_id.startswith("efek:"):
+        return None
+    cat = _catatan(pth)
+    try:
+        data = json.loads(cat.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if data.get("jenis") != "audio":
+        return None
+    data["peran"] = peran or "tanpa"
+    data.pop("peran_tebakan", None)
     cat.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     return data
 

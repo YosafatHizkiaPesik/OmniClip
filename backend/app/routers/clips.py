@@ -440,6 +440,72 @@ async def clip_punch_in(req: PunchCariRequest):
                        "asal": "otomatis"} for p in titik]}
 
 
+class EfekSuaraRequest(BaseModel):
+    video_id: str
+    segments: List[SegmentModel] = Field(..., min_length=1, max_length=20)
+    # Bukti yang sudah ada di Studio, supaya efeknya mengikuti apa yang akan
+    # dirender: titik punch-in dan kunci bingkai klip ini, dan subtitlenya
+    # (kata bertanda `tekan`). Kosong = tidak ada momen dari sumber itu.
+    punch_in: List[PunchModel] = Field(default_factory=list, max_length=12)
+    frame_keys: List[Dict[str, Any]] = Field(default_factory=list, max_length=200)
+    subtitles: Optional[List[Dict[str, Any]]] = None
+    # Whoosh di detik nol. Bisa dimatikan untuk klip yang sudah punya intro.
+    pembuka: bool = True
+
+
+@router.post("/clip-efek-suara")
+async def clip_efek_suara(req: EfekSuaraRequest):
+    """
+    Usulan efek suara untuk satu klip, dari pustaka efek milik pengguna.
+
+    Tidak menerapkan apa pun: hasilnya sisipan bertanda "otomatis" yang
+    ditaruh Studio di daftar Sisipan, bisa dihapus satu per satu. Momennya
+    dari punch-in dan kunci bingkai yang sudah ada, kata penting di subtitle,
+    serta tawa/sorak/teriakan dan lonjakan suara yang didengar di sini.
+    """
+    from ..services import aset as aset_svc
+    from ..services import efek_otomatis
+    from ..services.paths import find_local_video
+
+    vid = _resolve_video_id(req.video_id)
+    src = find_local_video(vid)
+    if src is None:
+        raise NotFound("Video sumber belum diunduh.")
+    segments = [{"start": round(s.start, 3), "end": round(s.end, 3)}
+                for s in req.segments if s.end - s.start > 0.2]
+    if not segments:
+        raise NotFound("Rentang klip tidak valid.")
+    durasi = sum(s["end"] - s["start"] for s in segments)
+
+    def dengar() -> list[dict]:
+        """Tawa/sorak/teriak (YAMNet) dan lonjakan suara mendadak."""
+        hasil: list[dict] = []
+        try:
+            from ..services import peristiwa_suara
+            skor = peristiwa_suara.skor_klip(src, segments)
+            if skor:
+                hasil.extend(peristiwa_suara.peristiwa(skor))
+        except Exception as e:                  # model belum ada / gagal: lanjut
+            log.warning("Peristiwa suara untuk efek dilewati: %s", str(e)[:200])
+        try:
+            from ..services import sutradara
+            for k in sutradara.cari_kejutan(sutradara._energi_klip(src, segments)):
+                hasil.append({"t": k["t"], "jenis": "kejut"})
+        except Exception as e:
+            log.warning("Kejutan untuk efek dilewati: %s", str(e)[:200])
+        return hasil
+
+    peristiwa, pustaka = await asyncio.gather(
+        asyncio.to_thread(dengar), asyncio.to_thread(aset_svc.daftar))
+    momen = efek_otomatis.momen_dari(
+        punch=[p.model_dump() for p in req.punch_in], peristiwa=peristiwa,
+        kunci_bingkai=req.frame_keys, subtitles=req.subtitles or [],
+        durasi=durasi, pembuka=req.pembuka)
+    hasil = efek_otomatis.usulkan(momen, efek_otomatis.pustaka_per_peran(pustaka), durasi)
+    hasil["momen"] = len(momen)
+    return hasil
+
+
 class RenderClipRequest(BaseModel):
     # Referensi video, bukan path filesystem: klien tidak menentukan file mana
     # yang dibuka server.
