@@ -506,6 +506,63 @@ async def clip_efek_suara(req: EfekSuaraRequest):
     return hasil
 
 
+class TeaserRequest(BaseModel):
+    video_id: str
+    segments: List[SegmentModel] = Field(..., min_length=1, max_length=20)
+
+
+@router.post("/clip-teaser")
+async def clip_teaser(req: TeaserRequest):
+    """
+    Usulan teaser: kalimat terkuat di dalam klip, diputar lebih dulu.
+
+    Tidak menerapkan apa pun. Hasilnya segmen klip dengan teaser di depannya,
+    plus kalimat dan alasannya; Studio yang memasangnya, lewat jalur segmen
+    yang sama dengan menyambung potongan dari menit lain.
+    """
+    from ..repos import transcripts as tx_repo
+    from ..services import teaser
+    from ..services.paths import find_local_video
+
+    vid = _resolve_video_id(req.video_id)
+    stored = await asyncio.to_thread(tx_repo.get_best, vid)
+    if not stored or not stored.get("words"):
+        raise NotFound("Video ini belum punya transkrip.")
+    segments = [{"start": round(s.start, 3), "end": round(s.end, 3)}
+                for s in req.segments if s.end - s.start > 0.2]
+    if not segments:
+        raise NotFound("Rentang klip tidak valid.")
+    if teaser.sudah_ada(segments):
+        return {"teaser": None, "sudah_ada": True}
+
+    src = find_local_video(vid)
+
+    def dengar():
+        """Jejak kekerasan dan tawa klip. Keduanya pelengkap, bukan syarat."""
+        energi, peristiwa = None, None
+        if src is None:
+            return energi, peristiwa
+        try:
+            from ..services import sutradara
+            energi = sutradara._energi_klip(src, segments)
+        except Exception as e:
+            log.warning("Energi untuk teaser dilewati: %s", str(e)[:200])
+        try:
+            from ..services import peristiwa_suara
+            skor = peristiwa_suara.skor_klip(src, segments)
+            peristiwa = peristiwa_suara.peristiwa(skor) if skor else None
+        except Exception as e:
+            log.warning("Tawa untuk teaser dilewati: %s", str(e)[:200])
+        return energi, peristiwa
+
+    energi, peristiwa = await asyncio.to_thread(dengar)
+    hasil = teaser.cari(stored["words"], segments, energi_db=energi,
+                        peristiwa=peristiwa)
+    if hasil:
+        hasil["hook_text"] = teaser.teks_hook(hasil["teks"])
+    return {"teaser": hasil, "sudah_ada": False}
+
+
 class RenderClipRequest(BaseModel):
     # Referensi video, bukan path filesystem: klien tidak menentukan file mana
     # yang dibuka server.
