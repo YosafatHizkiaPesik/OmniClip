@@ -138,5 +138,20 @@ class Campur(unittest.TestCase):
         self.assertIn(r"\fscx62", isi)          # pop_in
 
 
+
+class KembarPratinjau(unittest.TestCase):
+    """Urutan yang SAMA diuji di frontend/src/features/studio/kataTekan.test.js."""
+
+    def test_urutan_sama_dengan_pratinjau(self):
+        mulai = [0.0, 0.25, 1.2, 2.4, 3.65, 4.8, 6.0, 7.15]
+        harap = ["pop_in", "geser_kanan", "pop_in", "slide_up", "geser_kiri",
+                 "pop_in", "slide_up", "pop_in"]
+        hasil, sebelum = [], None
+        for m in mulai:
+            sebelum = animasi_campur(m, sebelum, False)
+            hasil.append(sebelum)
+        self.assertEqual(hasil, harap)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1216,6 +1216,11 @@ export default function ClipPreview({
     if (!constrained) return null;
     return lines.find((l) => clipTime >= l.start && clipTime <= l.end) ?? null;
   }, [lines, clipTime, constrained]);
+  // Mode animasi "campur": cara masuk tiap baris dihitung untuk SELURUH daftar
+  // sekaligus, karena tiap baris bergantung pada animasi baris sebelumnya.
+  const animPerBaris = useMemo(
+    () => (style?.animation === 'campur' ? peta_animasi_campur(lines, style) : null),
+    [lines, style?.animation, style?.tekan]);
 
   // Saat dijeda dan tidak ada baris yang sedang diucapkan, baris pertama
   // ditampilkan redup. Tanpa ini, mengatur posisi dan ukuran teks hanya bisa
@@ -2152,6 +2157,7 @@ export default function ClipPreview({
         {shownLine && boxH > 0 && style?.aktif !== false && (
           <CaptionOverlay line={shownLine} activeWordIndex={activeWordIndex}
                           style={style} clipTime={clipTime} boxH={boxH}
+                          animBaris={animPerBaris?.get(shownLine) ?? null}
                           ghost={!activeLine}
                           draggable={Boolean(onStyleChange)}
                           dragging={dragging?.startsWith?.('kedua-') ? null : dragging}
@@ -2261,6 +2267,8 @@ function berjarak(kiri, kanan) {
 
 export function CaptionOverlay({
   line, activeWordIndex, style, clipTime, boxH, ghost,
+  // Animasi masuk baris ini bila berbeda dari gaya klip (mode campur).
+  animBaris = null,
   draggable, dragging, onMoveStart, onSizeStart, onScaleStart,
   onWidthLeftStart, onWidthRightStart,
   // Melepaskan baris ini dari gaya klip, atau mengembalikannya. Null berarti
@@ -2309,7 +2317,15 @@ export function CaptionOverlay({
     : (palette[sp] ?? style?.primary ?? '#FFFFFF');
 
   const age = clipTime - line.start;
-  const entry = ghost || anim === 'none' ? {} : lineEntryStyle(anim, age);
+  const animMasuk = animBaris ?? anim;
+  const entry = ghost || animMasuk === 'none' ? {} : lineEntryStyle(animMasuk, age);
+  // Kata penting (backend services/kata_tekan.py): warna dan ukurannya
+  // sendiri. Ukuran lewat font-size, bukan transform, karena `\fscx` libass
+  // ikut melebarkan barisnya — transform tidak, dan pembungkusan baris di
+  // pratinjau akan berbeda dari video.
+  const tekanAktif = style?.tekan !== false;
+  const tekanWarna = style?.tekan_warna ?? '#3DFF7A';
+  const tekanSkala = Math.max(100, Math.min(130, Number(style?.tekan_skala) || 115));
 
   // Kalibrasi ke libass, dan ini bukan angka hiasan.
   //
@@ -2477,6 +2493,7 @@ export function CaptionOverlay({
       <span style={pelat}>
         {tampil.map((w, i) => {
           const active = sorot && i === activeWordIndex;
+          const penting = tekanAktif && Boolean(w?.tekan);
           return (
             <span key={i} style={{
               ...gayaKata(active, modeSorot, {
@@ -2485,6 +2502,9 @@ export function CaptionOverlay({
                 kotak: warnaKotak,
                 kotakTeks: warnaKotakTeks,
               }),
+              ...(penting ? gayaTekan(active, modeSorot, tekanWarna, tekanSkala, {
+                highlight: style?.highlight ?? '#FFE500', kotakTeks: warnaKotakTeks,
+              }) : {}),
               // Jarak antar kata. Angkanya SAMA dengan `JARAK_KATA` di backend
               // (services/subtitles.py), yang melebarkan spasi tiap font
               // sampai lebar ini — jadi pratinjau dan hasil render sepakat
@@ -2644,6 +2664,52 @@ export function gayaKata(aktif, mode, warna) {
     };
   }
   return { color: warna.highlight };
+}
+
+
+/**
+ * Tambahan gaya untuk kata penting. Cermin dari `_tag_tekan` di backend.
+ *
+ * Diam: warna kata penting, ukurannya sendiri. Diucapkan: tetap ikut mode
+ * sorotnya (kotak memakai warna huruf kotak, garis bawah memakai warna sorot),
+ * pada ukuran kata penting — pantulan biasa kembali ke 100% dan akan
+ * mengecilkan kata penting tepat saat ia diucapkan.
+ */
+export function gayaTekan(aktif, mode, warna, skala, lain) {
+  const ukuran = { fontSize: `${skala}%` };
+  if (!aktif) return { color: warna, ...ukuran };
+  if (mode === 'kotak' || mode === 'kotak_pop') return { color: lain.kotakTeks, ...ukuran };
+  if (mode === 'garis_bawah') return { color: lain.highlight, ...ukuran };
+  return { color: warna, ...ukuran };
+}
+
+// Kembaran VARIASI_ANIMASI dan animasi_campur di backend services/subtitles.py.
+// Urutan, rumus indeks, dan aturan "tidak kembar dengan baris sebelumnya"
+// harus sama persis, kalau tidak pratinjau menunjukkan animasi yang berbeda
+// dari video.
+export const VARIASI_ANIMASI = ['pop_in', 'slide_up', 'geser_kiri', 'geser_kanan'];
+
+export function animasiCampur(mulai, animSebelumnya, menonjol) {
+  if (menonjol) return 'pantul';
+  let i = Math.round(Number(mulai) * 10) % VARIASI_ANIMASI.length;
+  if (VARIASI_ANIMASI[i] === animSebelumnya) i = (i + 1) % VARIASI_ANIMASI.length;
+  return VARIASI_ANIMASI[i];
+}
+
+/** Peta baris -> animasi masuknya, untuk seluruh daftar baris sekaligus. */
+export function peta_animasi_campur(lines, style) {
+  const peta = new Map();
+  const tekan = style?.tekan !== false;
+  const urut = (lines ?? [])
+    .filter((l) => l && l.start != null && l.end != null)
+    .slice()
+    .sort((a, b) => a.start - b.start);
+  let sebelum = null;
+  for (const l of urut) {
+    sebelum = animasiCampur(l.start, sebelum, tekan && (l.words ?? []).some((w) => w?.tekan));
+    peta.set(l, sebelum);
+  }
+  return peta;
 }
 
 

@@ -510,6 +510,40 @@ export function SubtitlePanel({ clip, onUpdate, onRemove, onSplit = null,
                   fontWeight: speaker ? 700 : 400,
                 }}
               />
+              {/* Kata penting baris ini, satu tombol per kata. Hanya pada
+                  baris yang dipilih, supaya daftar tidak jadi dua kali lebih
+                  panjang; diklik menyalakan atau mematikan tanda `tekan`
+                  kata itu (backend services/kata_tekan.py). */}
+              {on && style?.tekan !== false && (line.words?.length ?? 0) > 0 && (
+                <div style={{ gridColumn: '3 / 4', display: 'flex', flexWrap: 'wrap',
+                              gap: '4px', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.62rem', color: 'var(--text-muted)', marginRight: '2px' }}>
+                    {t('sub.kata_penting')}
+                  </span>
+                  {line.words.map((w, k) => (
+                    <button key={k} type="button"
+                            aria-pressed={Boolean(w.tekan)}
+                            title={w.tekan ? t('sub.kata_penting_lepas') : t('sub.kata_penting_tandai')}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const words = line.words.map((x, j) => {
+                                if (j !== k) return x;
+                                const sisa = { ...x };
+                                delete sisa.tekan;
+                                return x.tekan ? sisa : { ...sisa, tekan: true };
+                              });
+                              onUpdate(clip.clip_id, i, { words });
+                            }}
+                            style={{
+                              fontSize: '0.66rem', padding: '2px 6px', borderRadius: '6px',
+                              cursor: 'pointer', fontWeight: w.tekan ? 800 : 500,
+                              border: w.tekan ? '1.5px solid var(--accent-cyan)' : '1px solid var(--border-color)',
+                              background: w.tekan ? 'var(--hl-wash)' : 'transparent',
+                              color: w.tekan ? 'var(--accent-cyan)' : 'var(--text-secondary)',
+                            }}>{w.w}</button>
+                  ))}
+                </div>
+              )}
               {/* Memecah baris tepat di tempat kursor berada.
                   Kursor, bukan tengah: yang tahu di mana kalimatnya patah
                   adalah orang yang sedang membacanya, dan ia sudah menaruh
@@ -1043,6 +1077,9 @@ function PresetTile({ preset, active, onPick }) {
 const ANIMATIONS = [
   ['karaoke_pop', 'anim.karaoke_pop'],
   ['karaoke_wipe', 'anim.karaoke_wipe'],
+  // Cara masuk berganti tiap baris; baris berkata penting memantul.
+  // Kembaran `animasi_campur` di backend services/subtitles.py.
+  ['campur', 'anim.campur'],
   ['fade', 'anim.fade'],
   ['slide_up', 'anim.slide_up'],
   ['pop_in', 'anim.pop_in'],
@@ -1726,6 +1763,40 @@ export function StylePanel({
           <div style={{ ...label, marginTop: '14px' }}>{t('gs.sorotan')}</div>
           <Segmented columns={2} options={SOROT.map(([v, k]) => [v, t(k)])} value={modeSorot(style)}
                      onChange={(v) => set({ sorot: v, highlight_words: v !== 'mati' })} />
+
+          {/* Kata penting: sakelar dan rupanya. Kata mana yang ditandai
+              tersimpan di kata subtitle itu sendiri (`tekan`), diusulkan
+              backend services/kata_tekan.py dan bisa diubah per kata. */}
+          <label style={{
+            display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer',
+            fontSize: '0.84rem', marginTop: '14px',
+          }}>
+            <input type="checkbox" checked={style.tekan !== false}
+                   onChange={(e) => set({ tekan: e.target.checked })}
+                   style={{ accentColor: 'var(--accent-cyan)', width: '16px', height: '16px' }} />
+            {t('gs.kata_penting')}
+          </label>
+          <p style={{ fontSize: '0.67rem', color: 'var(--text-muted)', margin: '5px 0 0', lineHeight: 1.5 }}>
+            {t('gs.kata_penting_ket')}
+          </p>
+          {style.tekan !== false && (
+            <div style={{ marginTop: '10px' }}>
+              <div style={label}>{t('gs.warna_kata_penting')}</div>
+              <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap', marginBottom: '10px' }}>
+                {['#3DFF7A', '#FFE500', '#FF3B5C', '#00E5FF', '#FF9F1C', '#B39DFF'].map((c) => (
+                  <Swatch key={c} color={c} size={24}
+                          selected={(style.tekan_warna ?? '#3DFF7A') === c}
+                          onClick={() => set({ tekan_warna: c })} />
+                ))}
+              </div>
+              <div style={{ ...label, marginBottom: '6px' }}>
+                {t('gs.ukuran_kata_penting_n', { n: style.tekan_skala ?? 115 })}
+              </div>
+              <input type="range" min="100" max="130" step="1" value={style.tekan_skala ?? 115}
+                     onChange={(e) => set({ tekan_skala: Number(e.target.value) })}
+                     style={{ width: '100%', accentColor: 'var(--accent-cyan)' }} />
+            </div>
+          )}
 
           {(modeSorot(style) === 'kotak' || modeSorot(style) === 'kotak_pop') && (
             <div style={{ marginTop: '12px' }}>

@@ -16,6 +16,7 @@ masalah escaping drawtext dan memberi word-wrap gratis.
 
 from .teks import pecah, patah_teks, sambung, sambung_bagian, titik_patah
 import logging
+import math
 from dataclasses import dataclass, replace
 from typing import Literal, Optional
 
@@ -563,7 +564,10 @@ ANIMASI_MENONJOL = "pantul"
 
 
 def _indeks_variasi(mulai: float) -> int:
-    return int(round(float(mulai) * 10)) % len(VARIASI_ANIMASI)
+    # floor(x + 0,5), bukan round(): round() Python membulatkan setengah ke
+    # genap (2,5 -> 2) sedangkan Math.round di pratinjau ke atas (2,5 -> 3).
+    # Baris yang mulai di 0,25 detik akan berbeda animasinya di keduanya.
+    return int(math.floor(float(mulai) * 10 + 0.5)) % len(VARIASI_ANIMASI)
 
 
 def animasi_campur(mulai: float, anim_sebelumnya: Optional[str],
