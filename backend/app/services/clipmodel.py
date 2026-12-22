@@ -500,7 +500,25 @@ def rebuild_subtitles_for_segments(
         all_lines.extend(words_to_caption_lines(
             shifted, limit=seg["offset"] + seg["duration"]))
 
+    # Kata penting diusulkan per KLIP, bukan per segmen: batas "paling banyak
+    # separuh baris" berlaku untuk klip yang ditonton orang, bukan untuk
+    # potongan-potongannya. Lihat services/kata_tekan.py.
+    if _kata_tekan_aktif():
+        from .kata_tekan import tandai
+        all_lines = tandai(all_lines)
     return all_lines, all_words
+
+
+NAMA_KATA_TEKAN = "subtitle.kata_tekan"
+
+
+def _kata_tekan_aktif() -> bool:
+    """Sakelar di Pengaturan, bawaannya NYALA. Setelan tak terbaca = nyala."""
+    try:
+        from ..repos import settings as settings_repo
+        return (settings_repo.get(NAMA_KATA_TEKAN) or "1").strip() != "0"
+    except Exception:
+        return True
 
 
 # --- Judul dan tagar tanpa mengarang ------------------------------------------

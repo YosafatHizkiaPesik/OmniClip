@@ -71,7 +71,7 @@ class CaptionStyle:
     animation: Literal["karaoke_pop", "karaoke_wipe", "fade", "slide_up",
                        "pop_in", "typewriter", "block", "none",
                        "putar", "geser_kiri", "geser_kanan", "blur_masuk",
-                       "pantul", "getar", "satu_kata"] = "karaoke_pop"
+                       "pantul", "getar", "satu_kata", "campur"] = "karaoke_pop"
 
     # --- Cara kata yang sedang diucapkan disorot ------------------------------
     #
@@ -117,6 +117,20 @@ class CaptionStyle:
     # menyala pada setiap animasi kecuali "tanpa animasi" — dan "tanpa animasi"
     # juga mematikan pudarnya.
     highlight_words: bool = True
+
+    # --- Kata penting ---------------------------------------------------------
+    #
+    # Satu kata per baris dengan warna dan ukurannya sendiri, ciri klip yang
+    # disunting tangan (lihat services/kata_tekan.py). Kata mana yang penting
+    # disimpan di kata itu sendiri (`tekan: True`); medan di sini hanya
+    # mengatur rupanya dan sakelarnya. Menyala secara bawaan tanpa mengubah
+    # klip lama: baris yang tidak punya kata bertanda tampil persis seperti
+    # sebelumnya.
+    tekan: bool = True
+    tekan_warna: str = "#3DFF7A"
+    # Ukuran kata penting, persen dari ukuran subtitle. Di atas 130 kata itu
+    # mulai mendorong baris ke pembungkusan yang berbeda dari pratinjau.
+    tekan_skala: int = 115
 
     # --- Pelat di belakang teks ----------------------------------------------
     #
@@ -494,6 +508,80 @@ def _tag_sorot(st: CaptionStyle, hl: str) -> str:
     return ""
 
 
+def _skala_tekan(st: CaptionStyle) -> int:
+    return max(100, min(130, int(st.tekan_skala or 100)))
+
+
+def _tekan(st: CaptionStyle, word: dict) -> bool:
+    return bool(st.tekan and isinstance(word, dict) and word.get("tekan"))
+
+
+def _tag_tekan(st: CaptionStyle, *, aktif: bool, hl: str) -> str:
+    """
+    Tag pembuka untuk kata penting, diam atau sedang diucapkan.
+
+    Kata penting memakai warnanya sendiri DAN tetap ikut sorotan: saat
+    diucapkan ia mendapat pantulan mode sorotnya, tapi pada ukuran dasarnya
+    sendiri — pantulan biasa kembali ke 100%, yang akan mengecilkan kata
+    penting tepat di saat ia diucapkan.
+    """
+    s = _skala_tekan(st)
+    warna = hex_to_ass(st.tekan_warna or st.highlight)
+    if not aktif:
+        return rf"{{\c{warna}\fscx{s}\fscy{s}}}"
+    naik = int(round(s * 1.1))
+    pop = rf"\fscx{naik}\fscy{naik}\t(0,90,\fscx{s}\fscy{s})"
+    if st.sorot in SOROT_KOTAK:
+        ukuran = pop if st.sorot == "kotak_pop" else rf"\fscx{s}\fscy{s}"
+        return rf"{{\c{hex_to_ass(st.kotak_teks)}\bord0\shad0{ukuran}}}"
+    if st.sorot == "garis_bawah":
+        return rf"{{\c{hl}\u1\fscx{s}\fscy{s}}}"
+    if st.sorot in ("pop", "warna", "glow"):
+        return rf"{{\c{warna}{pop}}}"
+    return rf"{{\c{warna}\fscx{s}\fscy{s}}}"
+
+
+def _skala_saja(st: CaptionStyle) -> str:
+    """Skala kata penting tanpa warna, untuk lapis pelat yang harus bertumpuk tepat."""
+    s = _skala_tekan(st)
+    return rf"{{\fscx{s}\fscy{s}}}"
+
+
+# --- Variasi animasi per baris -------------------------------------------------
+#
+# Mode "campur": tiap baris masuk dengan cara yang berbeda dari baris
+# sebelumnya, seperti klip yang disusun tangan baris demi baris. Pilihannya
+# dari waktu MULAI baris, bukan nomor urutnya: pratinjau dan berkas ASS
+# menyusun daftar barisnya sendiri-sendiri (yang satu sesudah memangkas baris
+# tumpang tindih), dan nomor urut di keduanya tidak dijamin sama — waktu mulai
+# dijamin sama. Baris yang punya kata penting selalu memantul: di situlah
+# klip ingin perhatian penonton.
+#
+# Kembarannya di frontend: `animasiCampur` di features/studio/ClipPreview.jsx.
+VARIASI_ANIMASI = ("pop_in", "slide_up", "geser_kiri", "geser_kanan")
+ANIMASI_MENONJOL = "pantul"
+
+
+def _indeks_variasi(mulai: float) -> int:
+    return int(round(float(mulai) * 10)) % len(VARIASI_ANIMASI)
+
+
+def animasi_campur(mulai: float, anim_sebelumnya: Optional[str],
+                   menonjol: bool) -> str:
+    """
+    Animasi masuk satu baris pada mode campur.
+
+    `anim_sebelumnya` adalah animasi yang BENAR-BENAR dipakai baris sebelumnya
+    (hasil fungsi ini untuknya), jadi dua baris berurutan tidak pernah kembar.
+    """
+    if menonjol:
+        return ANIMASI_MENONJOL
+    i = _indeks_variasi(mulai)
+    if VARIASI_ANIMASI[i] == anim_sebelumnya:
+        i = (i + 1) % len(VARIASI_ANIMASI)
+    return VARIASI_ANIMASI[i]
+
+
 def _entry_tag(animation: str, *, play_res: tuple[int, int], margin_v: int,
                align: int, budget: float, center_x: Optional[int] = None) -> str:
     """
@@ -742,6 +830,14 @@ def setel_sensor(aktif: bool) -> None:
     settings_repo.set_value(NAMA_SENSOR, "1" if aktif else "0")
 
 
+def _token_diam(st: CaptionStyle, word: dict, base_tag: str, hl: str) -> str:
+    """Satu kata yang tidak sedang disorot: polos, atau berwarna bila penting."""
+    token = escape_ass(word["w"].upper() if st.uppercase else word["w"])
+    if _tekan(st, word):
+        return f"{_tag_tekan(st, aktif=False, hl=hl)}{token}{{\\r}}{base_tag}"
+    return token
+
+
 def build_ass(
     *,
     lines: list[dict],
@@ -894,8 +990,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     # Huruf Jepang/Mandarin per baris: kira-kira selebar ukuran fontnya.
     per_baris_cjk = int(w * max(20.0, min(100.0, st.box_w)) / 100.0 / max(24, st.size))
     sela = _sela(st)
+    anim_sebelumnya: Optional[str] = None
     for line in (_tanpa_tumpang(lines) if st.aktif else []):
         words = reconcile_words(line)
+        # Animasi masuk baris ini. Pada mode campur berganti tiap baris.
+        anim_baris = st.animation
+        if st.animation == "campur":
+            anim_baris = animasi_campur(float(line["start"]), anim_sebelumnya,
+                                        any(_tekan(st, x) for x in words))
+            anim_sebelumnya = anim_baris
         patah = titik_patah([x["w"] for x in words], per_baris_cjk) if words else frozenset()
         raw_text = (line.get("text") or "").strip() or sambung(w["w"] for w in words)
         if not raw_text:
@@ -963,9 +1066,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 masuk = _entry_tag("pop_in", play_res=play_res, margin_v=st.margin_v,
                                    align=align, center_x=int(round(center / 100.0 * w)),
                                    budget=max(0.16, selesai - mulai))
+                warna_kata = (_tag_tekan(st, aktif=False, hl=highlight)
+                              if _tekan(st, word) else f"{{\\c{highlight}}}")
                 events.append(
                     f"Dialogue: 0,{_ts(mulai)},{_ts(selesai)},Caption,,0,0,0,,"
-                    f"{masuk}{base_tag}{{\\c{highlight}}}{teks}"
+                    f"{masuk}{base_tag}{warna_kata}{teks}"
                 )
             continue
 
@@ -977,7 +1082,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     selesai = mulai + 0.08
                 tampil = words[:idx + 1]
                 teks = sambung_bagian(
-                    [escape_ass(x["w"].upper() if st.uppercase else x["w"]) for x in tampil],
+                    [_token_diam(st, x, base_tag, highlight) for x in tampil],
                     [x["w"] for x in tampil], patah, sela=sela)
                 events.append(
                     f"Dialogue: 0,{_ts(mulai)},{_ts(selesai)},Caption,,0,0,0,,"
@@ -986,7 +1091,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             continue
 
         if st.sorot != "mati" and words:
-            masuk = _entry_tag(st.animation, play_res=play_res,
+            masuk = _entry_tag(anim_baris, play_res=play_res,
                                margin_v=st.margin_v, align=align,
                                center_x=int(round(center / 100.0 * w)),
                                budget=max(0.2, float(words[0]["e"]) - float(words[0]["s"])))
@@ -1018,11 +1123,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 for k, other in enumerate(words):
                     token = other["w"].upper() if st.uppercase else other["w"]
                     token = escape_ass(token)
+                    penting = _tekan(st, other)
+                    # Lapis pelat memakai skala yang sama dengan lapis teks,
+                    # tanpa warnanya, supaya keduanya tetap bertumpuk tepat.
+                    besar = _skala_saja(st) if penting else ""
+                    kembali = r"{\fscx100\fscy100}" if penting else ""
                     if k == idx:
-                        parts.append(f"{_tag_sorot(st, highlight)}{token}"
-                                     f"{{\\r}}{base_tag}")
+                        tag = (_tag_tekan(st, aktif=True, hl=highlight) if penting
+                               else _tag_sorot(st, highlight))
+                        parts.append(f"{tag}{token}{{\\r}}{base_tag}")
                         # Di lapis bawah, hanya kata inilah yang terlihat.
-                        pelat.append(f"{hias_nyala}{token}{hias_sembunyi}")
+                        pelat.append(f"{besar}{hias_nyala}{token}{hias_sembunyi}{kembali}")
+                    elif penting:
+                        parts.append(f"{_tag_tekan(st, aktif=False, hl=highlight)}"
+                                     f"{token}{{\\r}}{base_tag}")
+                        pelat.append(f"{besar}{token}{kembali}")
                     else:
                         parts.append(token)
                         pelat.append(token)
@@ -1044,14 +1159,20 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     )
         else:
             text = raw_text.upper() if st.uppercase else raw_text
-            entry = _entry_tag(st.animation, play_res=play_res,
+            entry = _entry_tag(anim_baris, play_res=play_res,
                                margin_v=st.margin_v, align=align,
                                center_x=int(round(center / 100.0 * w)),
                                budget=max(0.2, line["end"] - line["start"]))
+            if words and any(_tekan(st, x) for x in words):
+                # Kata penting butuh tag per kata, jadi barisnya disusun dari
+                # kata-katanya, bukan dari teks utuh.
+                isi = sambung_bagian([_token_diam(st, x, base_tag, highlight) for x in words],
+                                     [x["w"] for x in words], patah, sela=sela)
+            else:
+                isi = _lebarkan(patah_teks(escape_ass(text), per_baris_cjk), sela)
             events.append(
                 f"Dialogue: 0,{_ts(line['start'])},{_ts(line['end'])},Caption,,0,0,0,,"
-                f"{entry}{base_tag}"
-                f"{_lebarkan(patah_teks(escape_ass(text), per_baris_cjk), sela)}"
+                f"{entry}{base_tag}{isi}"
             )
 
     # --- Subtitle kedua ---------------------------------------------------------

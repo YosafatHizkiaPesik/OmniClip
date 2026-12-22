@@ -131,6 +131,11 @@ class CaptionStyleModel(BaseModel):
     miring: Optional[bool] = None
     spasi_huruf: Optional[float] = Field(None, ge=-4, le=30)
     kemiringan: Optional[float] = Field(None, ge=-20, le=20)
+    # Kata penting (services/kata_tekan.py): sakelar, warna, dan ukurannya.
+    # Kata mana yang penting disimpan di kata subtitle itu sendiri.
+    tekan: Optional[bool] = None
+    tekan_warna: Optional[str] = None
+    tekan_skala: Optional[int] = Field(None, ge=100, le=130)
     # Batas pemenggalan baris. Belum ada di antarmuka, tapi diterima supaya
     # gaya yang datang dari luar tidak kehilangan nilainya diam-diam.
     max_words_per_line: Optional[int] = Field(None, ge=1, le=20)
@@ -147,7 +152,8 @@ class CaptionStyleModel(BaseModel):
     wm_y: Optional[float] = Field(None, ge=0.0, le=100.0)
     wm_outline: Optional[int] = Field(None, ge=0, le=16)
 
-    @field_validator("primary", "highlight", "wm_color", "bg_color", "bayang_warna", "garis_warna")
+    @field_validator("primary", "highlight", "wm_color", "bg_color", "bayang_warna", "garis_warna",
+                     "tekan_warna")
     @classmethod
     def _cek_warna(cls, v):
         return _warna(v)
