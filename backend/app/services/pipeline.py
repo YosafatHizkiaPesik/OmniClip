@@ -1122,6 +1122,17 @@ def run_auto_clip(ctx: JobContext) -> dict:
             sentences = tersimpan["sentences"]
             stored = tersimpan
         else:
+            # Waktu kata dirapikan terhadap suaranya SEKALI, di sini, sebelum
+            # disimpan: semua klip dari video ini memakai kata yang sama, dan
+            # subtitle, sorotan karaoke, serta pemecah baris (yang memecah pada
+            # jeda bicara) semuanya membaca waktu ini. Lihat selaras_waktu.py.
+            from . import selaras_waktu
+            if selaras_waktu.aktif():
+                try:
+                    _stage_progress(ctx, "captions", 1.0, "Merapikan waktu subtitle…")
+                    words = selaras_waktu.rapikan_dari_wav(words, need_audio("captions", 1.0))
+                except AppError as e:
+                    log.warning("Waktu kata tidak dirapikan: %s", e)
             sentences = words_to_sentences(words)
             tx_repo.save(video_id=video_id, source=transcript["source"],
                          model=whisper_model if transcript["source"] == "whisper" else transcript["language"],
