@@ -1132,6 +1132,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     # tanpa warnanya, supaya keduanya tetap bertumpuk tepat.
                     besar = _skala_saja(st) if penting else ""
                     kembali = r"{\fscx100\fscy100}" if penting else ""
+                    if penting and st.sorot in SOROT_KOTAK:
+                        # Empuk pelat ikut berskala bersama hurufnya (libass
+                        # menskalakan \bord dengan \fscy), dan pelat kata
+                        # penting jadi menjulur ke baris bawahnya. Empuknya
+                        # dikecilkan dengan skala yang sama supaya tebal
+                        # pelatnya tetap sama dengan kata lain.
+                        empuk = max(6, int(round(st.size * 0.16)))
+                        besar = besar[:-1] + rf"\bord{round(empuk * 100 / _skala_tekan(st))}}}"
+                        kembali = rf"{{\fscx100\fscy100\bord{empuk}}}"
                     if k == idx:
                         tag = (_tag_tekan(st, aktif=True, hl=highlight) if penting
                                else _tag_sorot(st, highlight))
