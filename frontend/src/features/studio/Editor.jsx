@@ -24,6 +24,7 @@ import SutradaraPanel from './SutradaraPanel';
 import VideoHilang from './VideoHilang';
 import MediaPanel from './MediaPanel';
 import KomentarPanel, { komentarUntukRender } from './KomentarPanel';
+import TeaserPanel from './TeaserPanel';
 import PunchPanel from './PunchPanel';
 import StokPanel from './StokPanel';
 import TerjemahPanel, { buatKedua } from './TerjemahPanel';
@@ -2294,6 +2295,11 @@ export default function Editor({ project, onBack }) {
                   <TrimPanel clip={selected} videoDuration={duration} busy={editor.busy}
                              onNudge={editor.nudgeSegment} onSetBounds={editor.setSegmentBounds}
                              onAddSegment={editor.addSegment} onRemoveSegment={editor.removeSegment} />
+                  <TeaserPanel clip={selected} videoId={videoId} busy={editor.busy}
+                               onSegments={(segs) => selected
+                                 && editor.recomputeSubtitles(selected.clip_id, segs)}
+                               onHookText={(tk) => selected
+                                 && editor.updateClip(selected.clip_id, { hook_text: tk })} />
                   {selected && selected.segments.length > 1 && (
                     <div style={{
                       marginTop: '12px', paddingTop: '12px',
