@@ -216,3 +216,35 @@ def teks_hook(teks: str, maks_kata: int = 8) -> str:
     kata = (teks or "").split()
     potong = " ".join(kata[:maks_kata]).strip(" ,;:-")
     return (potong + ("…" if len(kata) > maks_kata else "")).upper()
+
+
+# Kalimat yang dijadikan teks hook harus bisa dibaca sekilas: di bawah tiga
+# kata ia tidak berarti apa-apa sendirian, di atas dua belas ia bukan lagi
+# judul melainkan paragraf.
+HOOK_KATA_MIN = 3
+HOOK_KATA_MAKS = 12
+
+
+def hook_dari_kalimat(kalimat: list[dict], pola=None) -> str:
+    """
+    Teks hook dari kalimat TERKUAT di klip, atau "" bila tidak ada yang kuat.
+
+    Teks hook lama selalu kutipan dari kalimat pembuka, dan pembuka klip
+    percakapan sering cuma "Jadi gini ya" — benar, tapi tidak membuat siapa
+    pun berhenti menggulir. Kalimat terkuat di mana pun di dalam klip tetap
+    kutipan asli (tidak ada yang dikarang), hanya dipilih dengan lebih baik.
+
+    `kalimat` berbentuk Sentence transkrip: {text, s, e}.
+    """
+    terbaik = (0.0, "")
+    for k in kalimat or []:
+        teks = str(k.get("text") or "").strip()
+        kata = teks.split()
+        if not (HOOK_KATA_MIN <= len(kata) <= HOOK_KATA_MAKS):
+            continue
+        kal = {"teks": teks, "kata": kata, "s": float(k.get("s") or 0.0),
+               "e": float(k.get("e") or 0.0), "t": 0.0}
+        sk, _ = nilai(kal, pola=pola)
+        if sk > terbaik[0]:
+            terbaik = (sk, teks)
+    return teks_hook(terbaik[1]) if terbaik[0] >= AMBANG else ""

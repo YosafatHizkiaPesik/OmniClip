@@ -320,6 +320,13 @@ def make_hook_text(sentences: list[Sentence], i: int, j: int,
     menulis ulang; tanpa Gemini, kutipan asli tetap hook yang baik — dan yang
     terpenting, isinya benar.
     """
+    # Kalimat terkuat di dalam klip lebih dulu (services/teaser.py): pertanyaan,
+    # pengakuan, angka, atau kata kuat, di mana pun letaknya. Pembuka hanya
+    # dipakai bila tidak ada kalimat yang cukup kuat.
+    from .teaser import hook_dari_kalimat
+    terkuat = hook_dari_kalimat(sentences[i:j], pola=HOOK_RE)
+    if terkuat:
+        return terkuat
     collected: list[str] = []
     for s in sentences[i:j]:
         collected.extend(s["text"].split())

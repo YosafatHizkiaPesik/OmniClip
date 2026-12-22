@@ -88,5 +88,22 @@ class TeksHook(unittest.TestCase):
         self.assertTrue(teaser.teks_hook(" ".join(["kata"] * 12)).endswith("…"))
 
 
+
+class HookDariKalimat(unittest.TestCase):
+    def test_kalimat_terkuat_bukan_pembuka(self):
+        kal = [{"text": "Jadi gini ya guys.", "s": 0, "e": 1.5},
+               {"text": "Ternyata dia rugi 10 juta sebulan!", "s": 6, "e": 8}]
+        self.assertEqual(teaser.hook_dari_kalimat(kal, pola=POLA),
+                         "TERNYATA DIA RUGI 10 JUTA SEBULAN!")
+
+    def test_tanpa_kalimat_kuat_kosong(self):
+        kal = [{"text": "Jadi gini ya guys.", "s": 0, "e": 1.5}]
+        self.assertEqual(teaser.hook_dari_kalimat(kal, pola=POLA), "")
+
+    def test_terlalu_panjang_dilewati(self):
+        panjang = "Ternyata " + " ".join(["kata"] * 15) + " 10 juta."
+        self.assertEqual(teaser.hook_dari_kalimat([{"text": panjang, "s": 0, "e": 9}], pola=POLA), "")
+
+
 if __name__ == "__main__":
     unittest.main()
