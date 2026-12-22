@@ -25,6 +25,18 @@ const RAK = [
 
 const IKON = { video: Film, gambar: ImageIcon, audio: Music, teks: Type };
 
+/**
+ * Peran efek suara untuk penempatan otomatis. Sama dengan `PERAN` di
+ * backend/app/services/aset.py; "" = efek ini tidak dipakai otomatis.
+ */
+const PERAN_EFEK = [
+  ['transisi', 'peran.transisi'],
+  ['penekanan', 'peran.penekanan'],
+  ['tawa', 'peran.tawa'],
+  ['kaget', 'peran.kaget'],
+];
+const PERAN_ID = new Set(PERAN_EFEK.map(([v]) => v));
+
 // Font untuk sisipan tulisan. Sama dengan yang dibundel di
 // backend/app/assets/fonts, jadi pratinjau dan hasil render memakai yang sama.
 const FONT_TEKS = [
@@ -124,6 +136,37 @@ export default function MediaPanel({
   const muat = () => apiGet('/aset').then((r) => setAset(r.aset || []))
     .catch((e) => setGalat(e.message));
   useEffect(() => { muat(); }, []);
+
+  // --- Efek suara otomatis ---------------------------------------------------
+  //
+  // Usulannya dari backend (services/efek_otomatis.py), memakai efek di
+  // pustaka pengguna menurut perannya. Usulan lama yang bertanda otomatis
+  // DIGANTI, bukan ditumpuk: menekan tombolnya dua kali tidak boleh membuat
+  // tiap whoosh terdengar dua kali. Sisipan buatan tangan tidak disentuh.
+  const [efekSibuk, setEfekSibuk] = useState(false);
+  const [efekCatatan, setEfekCatatan] = useState('');
+  const usulkanEfek = async () => {
+    setEfekSibuk(true); setGalat(null); setEfekCatatan('');
+    try {
+      const r = await apiPost('/clip-efek-suara', {
+        video_id: videoId,
+        segments: (clip.segments || []).map((sg) => ({ start: sg.start, end: sg.end })),
+        punch_in: (clip.punch_in ?? []).map(({ t: tk, dur, skala }) => ({ t: tk, dur, skala })),
+        frame_keys: (frameKeys ?? []).map((k) => ({ t: k.t, mode: k.mode })),
+        subtitles: clip.subtitles ?? [],
+      }, { timeout: 120000 });
+      const bukanEfekOtomatis = lapisan.filter(
+        (l) => !(l.asal === 'otomatis' && (asetById[l.aset]?.jenis === 'audio' || l.jenis === 'audio')));
+      const baru = (r.layers ?? []).map((l) => ({ ...l, id: idBaru(), mulai_sumber: 0 }));
+      onLayers([...bukanEfekOtomatis, ...baru]);
+      const kosong = (r.peran_kosong ?? []).map((p) => t(`peran.${p}`)).join(', ');
+      setEfekCatatan([
+        baru.length ? t('efek_oto.n_dipasang', { n: baru.length, m: r.momen ?? baru.length })
+          : t('efek_oto.tidak_ada'),
+        kosong ? t('efek_oto.peran_kosong', { daftar: kosong }) : '',
+      ].filter(Boolean).join(' '));
+    } catch (err) { setGalat(err.message); } finally { setEfekSibuk(false); }
+  };
 
   const ubah = (id, patch) => onLayers(lapisan.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   const hapus = (id) => onLayers(lapisan.filter((l) => l.id !== id));
@@ -268,6 +311,15 @@ export default function MediaPanel({
       setRak(tujuan);
     } catch (err) { setGalat(err.message); }
   };
+  /** Memberi efek perannya untuk penempatan otomatis. */
+  const setelPeran = async (a, peran) => {
+    try {
+      await apiPatch(`/aset/${a.id}/peran`, { peran });
+      await muat();
+    } catch (err) { setGalat(err.message); }
+  };
+  const jumlahEfekBerperan = milik.filter(
+    (a) => a.jenis === 'audio' && a.kategori !== 'musik' && PERAN_ID.has(a.peran)).length;
   const urut = [...lapisan].sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
 
   return (
@@ -275,6 +327,27 @@ export default function MediaPanel({
       <audio ref={audioRef} onEnded={() => setDengar(null)} hidden />
 
       {galat && <p style={{ ...kecil, color: 'var(--danger)' }}>{galat}</p>}
+
+      {/* --- Efek suara otomatis ------------------------------------------- */}
+      <div style={{ ...kartu, padding: '10px 11px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '5px' }}>
+          <Sparkles size={14} style={{ color: 'var(--accent-cyan)' }} />
+          <b style={{ fontSize: '0.78rem', flex: 1 }}>{t('efek_oto.judul')}</b>
+          <button className="btn-secondary" onClick={usulkanEfek}
+                  disabled={efekSibuk || !jumlahEfekBerperan}
+                  style={{ fontSize: '0.72rem', padding: '4px 9px', display: 'inline-flex',
+                           gap: '5px', alignItems: 'center' }}>
+            {efekSibuk ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
+            {t('efek_oto.tombol')}
+          </button>
+        </div>
+        <p style={{ ...kecil, margin: 0 }}>
+          {jumlahEfekBerperan
+            ? t('efek_oto.ket', { n: jumlahEfekBerperan })
+            : t('efek_oto.ket_kosong')}
+        </p>
+        {efekCatatan && <p style={{ ...kecil, margin: '6px 0 0', color: 'var(--text-primary)' }}>{efekCatatan}</p>}
+      </div>
 
       {/* --- Sisipan di klip ini ------------------------------------------- */}
       <div style={judul}>{t('sisipan.di_klip', { n: urut.length })}</div>
@@ -652,6 +725,18 @@ export default function MediaPanel({
                       onClick={() => pindahRak(a, rak === 'musik' ? 'efek' : 'musik')}>
                 → {rak === 'musik' ? t('sisipan.efek') : t('rak.musik')}
               </button>
+            )}
+            {/* Peran untuk efek suara otomatis. Tebakan dari nama berkas
+                ditandai sampai pengguna memilih sendiri. */}
+            {a.jenis === 'audio' && rak === 'efek' && (
+              <select value={PERAN_ID.has(a.peran) ? a.peran : ''}
+                      onChange={(e) => setelPeran(a, e.target.value)}
+                      title={a.peran_tebakan ? t('peran.tebakan_judul') : t('peran.judul')}
+                      style={{ ...angka, width: 'auto', fontSize: '0.68rem', padding: '3px 4px',
+                               fontStyle: a.peran_tebakan ? 'italic' : 'normal' }}>
+                <option value="">{t('peran.tanpa')}</option>
+                {PERAN_EFEK.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}
+              </select>
             )}
             <button className="btn-secondary" style={{ fontSize: '0.7rem', padding: '3px 8px' }}
                     onClick={() => tambah(a)}>{t('sisipan.tambah')}</button>
