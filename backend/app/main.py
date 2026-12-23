@@ -169,6 +169,9 @@ async def lifespan(app: FastAPI):
     queue.register("montase_asisten", montase_asisten.run_asisten, lane="cpu")
     from .montase import affiliate as montase_affiliate
     queue.register("montase_affiliate", montase_affiliate.run_affiliate, lane="cpu")
+    # Lajur jaringan: waktunya habis menunggu antrean GPU di Hugging Face.
+    from .montase import video_ai as montase_video_ai
+    queue.register("montase_video_ai", montase_video_ai.run_video_ai, lane="net")
     from .montase import jeda as montase_jeda
     queue.register("montase_jeda", montase_jeda.run_jeda, lane="cpu")
     from .montase import bingkai as montase_bingkai

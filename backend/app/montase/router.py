@@ -327,6 +327,50 @@ def permintaan_affiliate(b: PermintaanAffiliate):
     return {"teks": affiliate.permintaan_claude(produk, visual, b.gaya)}
 
 
+class VideoAi(BaseModel):
+    bahan: str = Field(..., min_length=1, max_length=40)
+    prompt: str = Field("", max_length=400)
+    nama_produk: str = Field("", max_length=80)
+    gerak: str = Field("putar", pattern="^(putar|dekat|angkat|tangan)$")
+    detik: float = Field(4.0, ge=1, le=10)
+    penyedia: str = Field("wan22_cepat", max_length=40)
+
+
+@router.get("/video-ai")
+def info_video_ai():
+    """Penyedia klip AI gratis, apakah token Hugging Face sudah diisi, dan contoh prompt."""
+    from . import video_ai
+    return {"penyedia": video_ai.daftar_penyedia(), "ada_token": bool(video_ai.token()),
+            "gerak": list(video_ai.GERAK)}
+
+
+@router.post("/video-ai/prompt")
+def prompt_video_ai(b: VideoAi):
+    from . import video_ai
+    return {"prompt": video_ai.prompt_produk(b.nama_produk, b.gerak)}
+
+
+@router.post("/video-ai")
+def buat_video_ai(b: VideoAi):
+    """Klip AI dari satu foto produk (pekerjaan `montase_video_ai`, lajur net)."""
+    from . import video_ai
+    return {"job_id": video_ai.mulai(b.model_dump())}
+
+
+class TokenHf(BaseModel):
+    token: str = Field("", max_length=120)
+
+
+@router.post("/video-ai/token")
+def simpan_token_hf(b: TokenHf):
+    from . import video_ai
+    try:
+        video_ai.setel_token(b.token)
+    except ValueError as e:
+        raise InvalidInput(str(e)) from e
+    return {"ada_token": bool(video_ai.token())}
+
+
 class Jeda(BaseModel):
     item: str = Field(..., min_length=1, max_length=40)
 

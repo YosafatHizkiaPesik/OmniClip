@@ -25,6 +25,22 @@ Berkas: `backend/app/montase/affiliate.py`, `routers` di `montase/router.py`
 `frontend/src/features/montase/editor/PanelAffiliate.jsx`, animasi bawaan
 `KartuHarga.jsx`, `AjakanBeli.jsx`, `LabelAi.jsx`.
 
+## Klip video AI gratis (montase/video_ai.py)
+
+Di tab Affiliate ada bagian "Klip AI gratis dari foto": satu foto produk +
+gerakan (memutar, mendekat, melayang, tangan mengambil) -> klip 1-5 detik lewat
+Space ZeroGPU Hugging Face (`zerogpu-aoti/wan2-2-fp8da-aoti-faster`, Wan 2.2
+cepat). Hasilnya masuk Bahan saya bernama "Video AI - ...".
+
+- Kuota GPU harian (dokumentasi Hugging Face, diperiksa 23 Des 2026): 2 menit
+  tanpa akun, 5 menit dengan token akun gratis, 40 menit PRO.
+- Token disimpan di setelan `video_ai.hf_token` atau dibaca dari `HF_TOKEN`.
+- Space bisa mati atau berubah; daftar Space ada di `PENYEDIA`, satu entri per
+  Space. Galat kuota, antrean, Space mati, dan token ditolak diterjemahkan ke
+  pesan yang jelas.
+- Belum pernah dipanggil sungguhan: jaringan lingkungan pengembangan tidak
+  menjangkau Hugging Face. Tes memakai klien tiruan.
+
 ## Pagar yang sengaja dipasang
 
 - Kalimat testimoni palsu ("aku sudah coba", "jerawatku hilang") dan janji
@@ -40,8 +56,10 @@ Berkas: `backend/app/montase/affiliate.py`, `routers` di `montase/router.py`
 |---|---|
 | Naskah lokal, AI, salin-tempel Claude.ai | ✅ 16 tes backend lulus (23 Des 2026) |
 | Operasi usulan dan zoom foto | ✅ teruji di backend |
-| Panel Affiliate, animasi baru, kamus id/en | 🟨 ditulis, kamus id/en sama (2451 kunci); tes frontend, lint, build belum dijalankan karena paket belum terpasang |
-| Render contoh video | ⬜ belum (butuh paket dan mesin Remotion) |
+| Panel Affiliate, animasi baru, kamus id/en | ✅ 135 tes frontend lulus, lint bersih untuk berkas baru, build berhasil (23 Des 2026) |
+| Uji ujung ke ujung di server lokal | ✅ impor 2 foto + 1 klip, naskah 6 adegan, 14 operasi, diterapkan `usulan.js` tanpa yang dilewati, dokumen 18,2 detik tersimpan |
+| Klip video AI gratis | 🟨 dibangun dan teruji dengan klien tiruan; belum dipanggil ke Hugging Face sungguhan |
+| Render contoh video | ⛔ Chrome Headless Shell tidak bisa diunduh di lingkungan pengembangan (host diblokir); render perlu diuji di komputer pemilik. Suara Microsoft juga tidak terjangkau di sana. |
 
 ## Berikutnya
 

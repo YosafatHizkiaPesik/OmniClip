@@ -35,7 +35,10 @@ hiddenimports = []
 # Paket yang membawa pustaka biner atau data yang tidak terlihat sebagai impor.
 for paket in ("ctranslate2", "onnxruntime", "cv2", "av", "piper", "tokenizers",
               # Skrip JS pemecah tantangan YouTube, dimuat sebagai berkas data.
-              "yt_dlp_ejs"):
+              "yt_dlp_ejs",
+              # Klip video AI (montase/video_ai.py) diimpor di dalam fungsi, jadi
+              # tidak terlihat oleh analisis impor; paketnya juga membawa types.json.
+              "gradio_client"):
     d, b, h = collect_all(paket)
     datas += d
     binaries += b

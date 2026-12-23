@@ -9,12 +9,14 @@
  * judul, caption, dan tagar siap salin untuk diunggah sendiri.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ClipboardCopy, ClipboardPaste, Loader2, ShoppingBag, Sparkles } from 'lucide-react';
+import { ClipboardCopy, ClipboardPaste, Clapperboard, Loader2, ShoppingBag, Sparkles } from 'lucide-react';
 import { useT } from '../../../lib/i18n';
 import { formatTime } from '../../../utils/timeFormat';
 import { useJobRunner } from '../../../hooks/useJob';
 import JobProgress from '../../../components/JobProgress';
-import { daftarSuara, permintaanAffiliate } from '../api.js';
+import {
+  daftarSuara, infoVideoAi, permintaanAffiliate, promptVideoAi, simpanTokenHf,
+} from '../api.js';
 import { DaftarUsulan } from './PanelAsisten.jsx';
 
 const KOSONG = {
@@ -61,8 +63,97 @@ function KartuTerbit({ terbit }) {
   );
 }
 
+/**
+ * Klip video AI gratis dari satu foto produk (Space ZeroGPU Hugging Face).
+ * Kuota GPU harian kecil (2 menit tanpa akun, 5 menit dengan token akun
+ * gratis), jadi satu tombol = satu klip, dan hasilnya masuk Bahan saya untuk
+ * dipilih di video affiliate seperti foto lain.
+ */
+export function KlipAi({ bahan, namaProduk, onSelesai }) {
+  const t = useT();
+  const foto = useMemo(() => bahan.filter((b) => b.jenis === 'gambar'), [bahan]);
+  const [info, setInfo] = useState(null);
+  const [fotoId, setFotoId] = useState('');
+  const [gerak, setGerak] = useState('putar');
+  const [detik, setDetik] = useState(4);
+  const [prompt, setPrompt] = useState('');
+  const [token, setToken] = useState('');
+  const [galat, setGalat] = useState(null);
+  const kerja = useJobRunner();
+  useEffect(() => { infoVideoAi().then(setInfo).catch(() => {}); }, []);
+  useEffect(() => {
+    promptVideoAi({ bahan: '-', nama_produk: namaProduk || '', gerak }).then(setPrompt).catch(() => {});
+  }, [namaProduk, gerak]);
+  useEffect(() => { if (kerja.result) onSelesai?.(kerja.result.bahan); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [kerja.result]);
+  const pilihFoto = fotoId || foto[0]?.id || '';
+  const buat = () => {
+    setGalat(null);
+    kerja.run('/montase/video-ai', { bahan: pilihFoto, prompt, nama_produk: namaProduk || '', gerak, detik: Number(detik) || 4 })
+      .catch((e) => setGalat(e.message));
+  };
+  const simpan = async () => {
+    setGalat(null);
+    try {
+      setInfo({ ...info, ...(await simpanTokenHf(token)) });
+      setToken('');
+    } catch (e) {
+      setGalat(e.message);
+    }
+  };
+  return (
+    <section className="montase-bagian">
+      <h3><span><Clapperboard size={13} /> {t('montase.videoai.judul')}</span></h3>
+      <p className="montase-petunjuk">{t(info?.ada_token ? 'montase.videoai.ket_token' : 'montase.videoai.ket')}</p>
+      {galat && <p className="montase-galat" role="alert">{galat}</p>}
+      {foto.length === 0 ? <p className="montase-petunjuk">{t('montase.videoai.tanpa_foto')}</p> : (
+        <>
+          <div className="montase-baris-tombol">
+            <label className="montase-kolom">
+              <span>{t('montase.videoai.foto')}</span>
+              <select value={pilihFoto} onChange={(e) => setFotoId(e.target.value)}>
+                {foto.map((b) => <option key={b.id} value={b.id}>{b.nama}</option>)}
+              </select>
+            </label>
+            <label className="montase-kolom">
+              <span>{t('montase.videoai.gerak')}</span>
+              <select value={gerak} onChange={(e) => setGerak(e.target.value)}>
+                {(info?.gerak || ['putar']).map((g) => <option key={g} value={g}>{t(`montase.videoai.gerak_${g}`)}</option>)}
+              </select>
+            </label>
+            <label className="montase-kolom">
+              <span>{t('montase.videoai.detik')}</span>
+              <input type="number" min={1} max={5} value={detik} className="montase-angka-kecil"
+                     onChange={(e) => setDetik(e.target.value)} />
+            </label>
+          </div>
+          <label className="montase-kolom">
+            <span>{t('montase.videoai.prompt')}</span>
+            <textarea rows={3} maxLength={400} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+          </label>
+          <button type="button" className="btn-secondary" onClick={buat} disabled={kerja.active || !pilihFoto}>
+            {kerja.active ? <Loader2 size={13} className="animate-spin" /> : <Clapperboard size={13} />}
+            {t('montase.videoai.buat')}
+          </button>
+          {(kerja.job || kerja.error) && <JobProgress job={kerja.job} error={kerja.error} onCancel={kerja.cancel} compact />}
+        </>
+      )}
+      {info && !info.ada_token && (
+        <div className="montase-baris-tombol">
+          <label className="montase-kolom">
+            <span>{t('montase.videoai.token')}</span>
+            <input type="password" value={token} placeholder="hf_..." onChange={(e) => setToken(e.target.value)} />
+          </label>
+          <button type="button" className="btn-secondary" onClick={simpan} disabled={token.length < 10}>
+            {t('montase.videoai.simpan_token')}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function PanelAffiliate({
-  proyekId, bahan, fps, usulan, onUsulan, onTerima, onTolak, onSimpanDulu,
+  proyekId, bahan, fps, usulan, onUsulan, onTerima, onTolak, onSimpanDulu, onMuatUlang,
 }) {
   const t = useT();
   const [form, setForm] = useState(KOSONG);
@@ -187,6 +278,7 @@ export default function PanelAffiliate({
                  placeholder={t(`montase.affiliate.ajakan_${form.platform}`)} />
         </label>
       </section>
+      <KlipAi bahan={bahan} namaProduk={form.nama} onSelesai={() => onMuatUlang?.()} />
       <section className="montase-bagian">
         <p className="montase-petunjuk">{t('montase.affiliate.pilih_bahan')}</p>
         {visual.length === 0 && <p className="montase-petunjuk">{t('montase.affiliate.tanpa_bahan')}</p>}

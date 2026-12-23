@@ -89,3 +89,21 @@ describe('kelompokOperasi', () => {
     expect(kelompokOperasi(OPS).map((k) => [k.kelompok, k.ops.length])).toEqual([['#2', 3], ['#1', 2]]);
   });
 });
+
+describe('usulan video affiliate', () => {
+  it('foto produk membawa keyframe zoom ke item', () => {
+    const foto = { jenis: 'gambar', nama: 'foto.jpg', durasi: null, lebar: 1080, tinggi: 1080, fps: null, ada_suara: false };
+    const keyframe = { skala: [{ t: 0, v: 1 }, { t: 90, v: 1.12, kurva: 'linear' }] };
+    const { dokumen, dilewati } = terapkanOperasi(kosong(), [
+      { id: 'u1', jenis: 'klip', kelompok: 'Hook', label: 'foto', alasan: 'a', bahan: 'g1', bahan_info: foto,
+        mulai: 0, potong_awal: 0, durasi: 90, keyframe },
+      { id: 'u2', jenis: 'animasi', kelompok: 'Harga', label: 'harga', alasan: 'b', komponen: 'ko_kartu_harga',
+        mulai: 0, durasi: 90, props: { harga: 'Rp89.000', coret: '', label: 'Harga', warna: '#FF3355' } },
+    ]);
+    expect(dilewati).toEqual([]);
+    const item = dokumen.lajur[0].item[0];
+    expect([item.jenis, item.durasi, item.asal]).toEqual(['gambar', 90, 'ai']);
+    expect(item.keyframe).toEqual(keyframe);
+    expect(dokumen.lajur[1].item[0].props.harga).toBe('Rp89.000');
+  });
+});

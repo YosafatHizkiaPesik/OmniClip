@@ -187,7 +187,7 @@ export default function PanelBahan({ token, onTambahKeLinimasa, onTambahSuara, o
         )}
       </div>
       {asal === 'asisten' && <PanelAsisten bahan={bahan} {...asisten} />}
-      {asal === 'affiliate' && <PanelAffiliate bahan={bahan} {...asisten} />}
+      {asal === 'affiliate' && <PanelAffiliate bahan={bahan} onMuatUlang={muat} {...asisten} />}
       {asal === 'animasi' && <PanelAnimasi token={token} {...animasi} />}
 
       {asal === 'suara' && (

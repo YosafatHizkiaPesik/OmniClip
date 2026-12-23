@@ -71,6 +71,9 @@ fonttools>=4.40
 google-genai>=0.1.1
 # Claude sebagai salah satu koneksi AI (services/penyedia_anthropic.py).
 anthropic>=1.15.0
+# Klip video AI gratis lewat Space ZeroGPU Hugging Face (montase/video_ai.py).
+# Tanpa paket ini fitur itu menjawab galat; fitur lain tidak tersentuh.
+gradio_client>=1.3
 
 # --- Unggah ke YouTube dan Google Drive ---
 # Keduanya sempat dihapus dari berkas ini bersama lapisan Drive palsu yang lama,
