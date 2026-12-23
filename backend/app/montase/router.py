@@ -282,6 +282,51 @@ def asisten_proyek(proyek_id: str, b: Asisten):
     return {"job_id": asisten_ai.mulai(proyek_id, b.model_dump())}
 
 
+class ProdukAffiliate(BaseModel):
+    nama: str = Field(..., min_length=2, max_length=80)
+    harga: Optional[float] = Field(None, ge=0, le=1_000_000_000)
+    harga_coret: Optional[float] = Field(None, ge=0, le=1_000_000_000)
+    fitur: list[str] = Field(..., min_length=1, max_length=6)
+    untuk_siapa: str = Field("", max_length=100)
+    platform: str = Field("tiktok", pattern="^(tiktok|shopee|lainnya)$")
+    ajakan: str = Field("", max_length=60)
+
+
+class Affiliate(BaseModel):
+    produk: ProdukAffiliate
+    bahan: list[str] = Field(..., min_length=1, max_length=12)
+    gaya: str = Field("fitur", pattern="^(fitur|alasan|masalah)$")
+    narasi: bool = True
+    suara: str = Field("", max_length=80)
+    label_ai: bool = True
+    pakai_ai: bool = True
+    naskah_tempel: str = Field("", max_length=20000)
+
+
+@router.post("/proyek/{proyek_id}/affiliate")
+def affiliate_proyek(proyek_id: str, b: Affiliate):
+    """Video affiliate: produk -> naskah -> narasi -> operasi usulan (pekerjaan `montase_affiliate`)."""
+    from . import affiliate
+    if repo.ambil_proyek(profil.kini(), proyek_id) is None:
+        raise NotFound("Proyek tidak ditemukan.")
+    return {"job_id": affiliate.mulai(proyek_id, b.model_dump())}
+
+
+class PermintaanAffiliate(BaseModel):
+    produk: ProdukAffiliate
+    bahan: list[str] = Field(default_factory=list, max_length=12)
+    gaya: str = Field("fitur", pattern="^(fitur|alasan|masalah)$")
+
+
+@router.post("/affiliate/permintaan-claude")
+def permintaan_affiliate(b: PermintaanAffiliate):
+    """Pesan siap salin untuk Claude.ai; balasannya ditempel di `naskah_tempel`."""
+    from . import affiliate
+    produk = affiliate.produk_bersih(b.produk.model_dump())
+    visual = affiliate.visual_terpilih(profil.kini(), b.bahan)
+    return {"teks": affiliate.permintaan_claude(produk, visual, b.gaya)}
+
+
 class Jeda(BaseModel):
     item: str = Field(..., min_length=1, max_length=40)
 

@@ -24,6 +24,7 @@ import {
 import { JENIS_SERET_BAHAN } from './garisPutar.js';
 import PanelSuara from './PanelSuara.jsx';
 import PanelAnimasi from './PanelAnimasi.jsx';
+import PanelAffiliate from './PanelAffiliate.jsx';
 import PanelAsisten from './PanelAsisten.jsx';
 
 const ASAL = [
@@ -80,7 +81,7 @@ export default function PanelBahan({ token, onTambahKeLinimasa, onTambahSuara, o
   const [galat, setGalat] = useState(null);
   const masukan = useRef(null);
   // Tab yang bukan daftar berkas: isinya panel sendiri.
-  const tabPanel = asal === 'suara' || asal === 'animasi' || asal === 'asisten';
+  const tabPanel = asal === 'suara' || asal === 'animasi' || asal === 'asisten' || asal === 'affiliate';
 
   const muat = useCallback(() => daftarBahan()
     .then((daftar) => { setBahan(daftar); onBahan?.(daftar); })
@@ -177,8 +178,16 @@ export default function PanelBahan({ token, onTambahKeLinimasa, onTambahSuara, o
             {t('montase.asisten.tab')}
           </button>
         )}
+        {asisten && (
+          <button type="button" role="tab" aria-selected={asal === 'affiliate'}
+                  className={asal === 'affiliate' ? 'aktif' : ''} onClick={() => setAsal('affiliate')}
+          >
+            {t('montase.affiliate.tab')}
+          </button>
+        )}
       </div>
       {asal === 'asisten' && <PanelAsisten bahan={bahan} {...asisten} />}
+      {asal === 'affiliate' && <PanelAffiliate bahan={bahan} {...asisten} />}
       {asal === 'animasi' && <PanelAnimasi token={token} {...animasi} />}
 
       {asal === 'suara' && (

@@ -1,0 +1,597 @@
+"""
+Video affiliate Montase: dari data produk menjadi draf video promosi.
+
+Pemiliknya meminta "sistem yang bisa generate video affiliate secara GRATIS"
+(23 Des 2026). Semua bagiannya sudah ada di OmniClip, jadi modul ini hanya
+merangkainya:
+
+  1. naskah: hook, satu adegan per fitur, harga, ajakan. Ditulis koneksi AI
+     yang ada (Gemini berkuota gratis, OpenRouter gratis), atau lewat
+     salin-tempel ke Claude.ai (K-15: pemilik tidak punya API key Anthropic),
+     atau templat lokal tanpa AI sama sekali;
+  2. narasi per adegan dibacakan `narasi.py` (Piper lokal atau suara Microsoft,
+     keduanya gratis);
+  3. naskah dikompilasi menjadi OPERASI usulan seperti asisten penyunting
+     (`asisten_ai.py`): foto/video produk di lajur video (foto diberi zoom
+     pelan supaya tidak diam), teks layar, kartu harga, ajakan beli, label AI.
+     Editor menampilkannya bergaris putus dan pemilik memilih yang diterima.
+
+Yang SENGAJA tidak dilakukan:
+
+- **Tidak membuat video AI.** Video generatif (Veo, Kling, dll.) tidak ada yang
+  gratis dan otomatis; klip persona dari Flow dibuat pemiliknya sendiri lalu
+  diimpor sebagai bahan biasa.
+- **Tidak mengambil data dari marketplace.** Nama, harga, fitur, dan foto
+  ditempel pemiliknya. Mengikis halaman toko melanggar ketentuan situsnya dan
+  patah setiap kali tampilannya berubah.
+- **Tidak mengarang pengalaman.** Persona AI yang berkata "jerawatku hilang"
+  adalah testimoni palsu: menyesatkan pembeli dan alasan tercepat akun
+  affiliate ditutup. Kalimat seperti itu dibuang dari naskah AI
+  (`periksa_klaim`) dan pemiliknya diberi tahu.
+- **Harga tidak pernah dari AI.** Angka di kartu harga selalu dari isian
+  pemilik; narasi AI yang menyebut angka lain diganti narasi lokal.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from typing import Optional
+
+from ..repos import montase as repo
+from ..services import profil
+
+log = logging.getLogger("omniclip.montase.affiliate")
+
+BATAS_BAHAN = 12
+BATAS_FITUR = 6
+KATA_PER_DETIK = 2.6        # laju baca suara Indonesia di kecepatan 1, untuk perkiraan tanpa narasi
+JEDA_NARASI = 0.35
+MIN_DETIK = {"hook": 2.5, "fitur": 2.0, "harga": 2.5, "ajakan": 3.0}
+ZOOM = 1.12                 # perbesaran pelan foto produk sepanjang adegan
+WARNA_HARGA = "#FF3355"
+WARNA_AJAKAN = "#FFB800"
+
+GAYA = ("fitur", "alasan", "masalah")
+PLATFORM = ("tiktok", "shopee", "lainnya")
+AJAKAN_BAWAAN = {
+    "tiktok": "Cek keranjang kuning",
+    "shopee": "Cek link di bio",
+    "lainnya": "Cek link di deskripsi",
+}
+TAGAR_PLATFORM = {
+    "tiktok": ["#tiktokshop", "#racuntiktok"],
+    "shopee": ["#shopeeaffiliate", "#shopeehaul"],
+    "lainnya": [],
+}
+URUTAN = ("Pertama", "Kedua", "Ketiga", "Keempat", "Kelima", "Keenam")
+SAMBUNG = ("", "Selain itu, ", "Plus, ", "Terus, ", "Satu lagi, ", "Terakhir, ")
+
+
+class GagalAffiliate(Exception):
+    pass
+
+
+# --- rupiah dan teks ------------------------------------------------------------
+
+def rupiah(n) -> str:
+    """89000 -> "Rp89.000". Kosong bila bukan angka positif."""
+    try:
+        n = int(round(float(n)))
+    except (TypeError, ValueError):
+        return ""
+    return f"Rp{n:,}".replace(",", ".") if n > 0 else ""
+
+
+def _rapi(teks, maks: int) -> str:
+    return " ".join(str(teks or "").split())[:maks].strip()
+
+
+def _kata(teks: str, n: int) -> str:
+    return " ".join(str(teks or "").split()[:n])
+
+
+def _hapus_titik(teks: str) -> str:
+    return teks.rstrip(" .!?,;:")
+
+
+def produk_bersih(p: dict) -> dict:
+    """Isian produk dari pemilik, dirapikan. Fitur kosong dan ganda dibuang."""
+    fitur = []
+    for f in p.get("fitur") or []:
+        f = _hapus_titik(_rapi(f, 120))
+        if f and f.lower() not in {x.lower() for x in fitur}:
+            fitur.append(f)
+    platform = p.get("platform") if p.get("platform") in PLATFORM else "tiktok"
+    harga = rupiah(p.get("harga"))
+    coret = rupiah(p.get("harga_coret"))
+    try:
+        if not harga or not coret or float(p.get("harga_coret")) <= float(p.get("harga")):
+            coret = ""      # harga coret yang tidak lebih mahal bukan diskon
+    except (TypeError, ValueError):
+        coret = ""
+    return {
+        "nama": _rapi(p.get("nama"), 80),
+        "harga": harga, "harga_coret": coret,
+        "fitur": fitur[:BATAS_FITUR],
+        "untuk_siapa": _hapus_titik(_rapi(p.get("untuk_siapa"), 100)),
+        "platform": platform,
+        "ajakan": _hapus_titik(_rapi(p.get("ajakan"), 60)) or AJAKAN_BAWAAN[platform],
+    }
+
+
+# --- penjaga klaim -------------------------------------------------------------
+
+POLA_KLAIM = [
+    # Pengalaman pribadi persona: tidak pernah terjadi.
+    re.compile(r"\b(aku|saya|gue|gw|gua)\s+(udah|sudah|pernah|lagi|baru)?\s*(pakai|pake|coba|cobain|"
+               r"beli|rasain|rasakan|buktiin|buktikan)\b", re.I),
+    re.compile(r"\b(kulit|jerawat|wajah|muka|rambut|perut|badan|berat\s+badan)ku\b", re.I),
+    re.compile(r"\bi\s+(have\s+)?(tried|used|bought)\b", re.I),
+    re.compile(r"\bmy\s+(skin|acne|hair|face|weight)\b", re.I),
+    # Janji hasil dan klaim kesehatan.
+    re.compile(r"\b(dijamin|pasti|100\s*%)\s*(ampuh|sembuh|berhasil|hilang|putih|langsing|aman)\b", re.I),
+    re.compile(r"\b(menyembuhkan|sembuh\s+total|obat\s+(untuk|buat)|terbukti\s+klinis|bebas\s+efek\s+samping)\b",
+               re.I),
+    re.compile(r"\bturun\s+\d+\s*(kg|kilo)\b", re.I),
+    re.compile(r"\b(guaranteed|cures?|clinically\s+proven)\b", re.I),
+]
+
+
+def periksa_klaim(teks: str) -> list[str]:
+    """Potongan kalimat yang terbaca sebagai testimoni palsu atau janji hasil."""
+    return [m.group(0) for pola in POLA_KLAIM for m in pola.finditer(teks or "")]
+
+
+def buang_klaim(teks: str) -> tuple[str, list[str]]:
+    """Kalimat yang mengandung klaim dibuang utuh; sisanya dipertahankan."""
+    kalimat = re.split(r"(?<=[.!?])\s+", teks or "")
+    sisa, kena = [], []
+    for k in kalimat:
+        temu = periksa_klaim(k)
+        if temu:
+            kena += temu
+        elif k.strip():
+            sisa.append(k.strip())
+    return " ".join(sisa), kena
+
+
+# --- naskah lokal ---------------------------------------------------------------
+
+def _bahan_ke(bahan_ids: list[str], i: int) -> str:
+    return bahan_ids[i % len(bahan_ids)] if bahan_ids else ""
+
+
+def naskah_lokal(produk: dict, bahan_ids: list[str], gaya: str = "fitur") -> dict:
+    """Naskah dari templat, tanpa AI. Tidak memuat klaim yang tidak diisi pemiliknya."""
+    nama, fitur = produk["nama"], produk["fitur"]
+    gaya = gaya if gaya in GAYA else "fitur"
+    if gaya == "masalah" and not produk["untuk_siapa"]:
+        gaya = "fitur"
+    n = len(fitur)
+    if gaya == "alasan":
+        hook = {"teks_layar": f"{n} alasan layak dicek", "narasi": f"Ini {n} hal yang bikin {nama} layak kamu pertimbangkan."}
+    elif gaya == "masalah":
+        hook = {"teks_layar": _kata(f"Buat kamu yang {produk['untuk_siapa']}", 7),
+                "narasi": f"Buat kamu yang {produk['untuk_siapa']}, coba lihat {nama} ini."}
+    else:
+        hook = {"teks_layar": "Cek dulu sebelum checkout",
+                "narasi": f"Lagi cari {nama}? Cek dulu fiturnya sebelum checkout."}
+    segmen = [{"jenis": "hook", **hook, "bahan": _bahan_ke(bahan_ids, 0),
+               "alasan": f"Pembuka gaya '{gaya}' dari templat lokal."}]
+    for i, f in enumerate(fitur):
+        awal = f"{URUTAN[i]}, " if gaya == "alasan" else SAMBUNG[i]
+        isi = f if not awal else f[0].lower() + f[1:]
+        segmen.append({"jenis": "fitur", "teks_layar": _kata(f, 6), "narasi": f"{awal}{isi}.",
+                       "bahan": _bahan_ke(bahan_ids, i + 1), "alasan": f"Fitur {i + 1} dari isian produk."})
+    if produk["harga"]:
+        narasi = f"Harganya {produk['harga']}"
+        narasi += f", dari harga normal {produk['harga_coret']}." if produk["harga_coret"] else "."
+        segmen.append({"jenis": "harga", "teks_layar": "Harga sekarang", "narasi": narasi,
+                       "bahan": _bahan_ke(bahan_ids, 0), "alasan": "Harga dari isian produk."})
+    segmen.append({"jenis": "ajakan", "teks_layar": produk["ajakan"],
+                   "narasi": f"Kalau tertarik, {produk['ajakan'][0].lower() + produk['ajakan'][1:]} ya.",
+                   "bahan": _bahan_ke(bahan_ids, len(fitur) + 1), "alasan": "Ajakan sesuai platform."})
+    return {"judul": nama, "segmen": segmen, "terbit": terbit_lokal(produk)}
+
+
+def _tagar_dari(teks: str) -> list[str]:
+    hasil = []
+    for w in re.findall(r"[A-Za-z0-9]+", teks or ""):
+        if len(w) >= 4 and not w.isdigit():
+            hasil.append("#" + w.lower())
+    return hasil
+
+
+def terbit_lokal(produk: dict) -> dict:
+    nama, fitur = produk["nama"], produk["fitur"]
+    judul = nama + (f" {produk['harga']}" if produk["harga"] else "")
+    if fitur:
+        judul += f": {_kata(fitur[0], 6)}"
+    caption = nama + ". " + "; ".join(fitur[:3]) + (". " if fitur else "") + produk["ajakan"] + "."
+    tagar = list(dict.fromkeys(_tagar_dari(nama)[:3] + ["#rekomendasiproduk"]
+                               + TAGAR_PLATFORM[produk["platform"]]))
+    return {"judul": judul[:100], "caption": caption[:300], "tagar": tagar[:8]}
+
+
+# --- naskah AI dan salin-tempel ---------------------------------------------------
+
+SKEMA_NASKAH = {
+    "type": "OBJECT",
+    "properties": {
+        "judul": {"type": "STRING"},
+        "hook": {"type": "OBJECT", "properties": {
+            "teks_layar": {"type": "STRING"}, "narasi": {"type": "STRING"}, "bahan": {"type": "STRING"},
+        }, "required": ["teks_layar", "narasi"]},
+        "fitur": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+            "teks_layar": {"type": "STRING"}, "narasi": {"type": "STRING"}, "bahan": {"type": "STRING"},
+            "alasan": {"type": "STRING"},
+        }, "required": ["teks_layar", "narasi"]}},
+        "harga_narasi": {"type": "STRING"},
+        "ajakan_narasi": {"type": "STRING"},
+        "terbit": {"type": "OBJECT", "properties": {
+            "judul": {"type": "STRING"}, "caption": {"type": "STRING"},
+            "tagar": {"type": "ARRAY", "items": {"type": "STRING"}},
+        }, "required": ["judul", "caption", "tagar"]},
+    },
+    "required": ["hook", "fitur", "terbit"],
+}
+
+ATURAN = """\
+Kamu penulis naskah video affiliate pendek (TikTok/Reels/Shorts, 15-35 detik) dalam bahasa Indonesia santai.
+Aturan:
+- Pembawa acaranya persona AI. Ia MENJELASKAN produk, tidak pernah mengaku sudah memakai, membeli,
+  atau merasakan hasilnya. Dilarang: "aku sudah coba", "kulitku", "jerawatku hilang", "dijamin",
+  "pasti berhasil", klaim kesehatan atau medis, dan angka hasil seperti "turun 5 kg".
+- Pakai HANYA fakta dari data produk. Jangan menambah fitur, bahan, atau ulasan yang tidak ada.
+- Jangan menyebut angka harga di mana pun kecuali `harga_narasi`, dan di sana pakai angka dari data persis.
+- Jangan mengarang batas waktu ("promo hari ini saja") atau stok ("tinggal sedikit").
+- hook: `teks_layar` paling banyak 6 kata, `narasi` 1 kalimat (paling banyak 14 kata) yang membuat orang
+  berhenti menggulir, misalnya pertanyaan atau masalah yang dialami target pembeli.
+- fitur: satu adegan per fitur dari data, urutan paling menarik dulu. `teks_layar` paling banyak 6 kata,
+  `narasi` paling banyak 20 kata. `bahan` = id foto/video yang paling cocok dari daftar bahan (boleh kosong).
+- harga_narasi: 1 kalimat yang menyebut harga (dan harga normal bila ada). Kosongkan bila harga tidak ada.
+- ajakan_narasi: 1 kalimat ajakan yang memakai teks ajakan dari data.
+- terbit: judul paling banyak 80 huruf, caption paling banyak 250 huruf tanpa tagar, 4-8 tagar diawali #.
+"""
+
+
+def _data_produk(produk: dict, bahan: list[dict]) -> str:
+    baris = [f"Nama produk: {produk['nama']}"]
+    if produk["harga"]:
+        baris.append(f"Harga: {produk['harga']}" + (f" (harga normal {produk['harga_coret']})"
+                                                    if produk["harga_coret"] else ""))
+    if produk["untuk_siapa"]:
+        baris.append(f"Target pembeli: {produk['untuk_siapa']}")
+    baris.append(f"Platform: {produk['platform']}")
+    baris.append(f"Teks ajakan: {produk['ajakan']}")
+    baris.append("Fitur:")
+    baris += [f"- {f}" for f in produk["fitur"]]
+    if bahan:
+        baris.append("Bahan visual (id: nama berkas, jenis):")
+        baris += [f"- {b['id']}: {b.get('nama') or ''} ({b.get('jenis')})" for b in bahan]
+    return "\n".join(baris)
+
+
+def permintaan_claude(produk: dict, bahan: list[dict], gaya: str = "fitur") -> str:
+    """Pesan siap salin untuk Claude.ai; balasannya ditempel kembali di panel."""
+    return "\n".join([
+        ATURAN,
+        f"Gaya pembuka yang diminta: {gaya}.",
+        "",
+        _data_produk(produk, bahan),
+        "",
+        "Balas HANYA dengan satu blok ```json berisi objek dengan kunci: judul, hook {teks_layar, narasi, bahan},",
+        "fitur [{teks_layar, narasi, bahan, alasan}], harga_narasi, ajakan_narasi, terbit {judul, caption, tagar}.",
+    ])
+
+
+def uraikan_tempel(balasan: str) -> dict:
+    """JSON dari balasan Claude.ai: blok ```json, atau objek pertama di teksnya."""
+    teks = balasan or ""
+    m = re.search(r"```(?:json)?\s*\n(.*?)```", teks, re.S)
+    calon = m.group(1) if m else teks[teks.find("{"):teks.rfind("}") + 1]
+    try:
+        data = json.loads(calon)
+    except (ValueError, TypeError) as e:
+        raise GagalAffiliate("Balasan Claude tidak berisi JSON yang bisa dibaca. Salin seluruh balasannya, "
+                             "termasuk blok ```json.") from e
+    if not isinstance(data, dict):
+        raise GagalAffiliate("Balasan Claude bukan objek JSON.")
+    return data
+
+
+_ANGKA_RP = re.compile(r"Rp\s?[\d.,]+", re.I)
+
+
+def _angka(teks: str) -> set[str]:
+    return {re.sub(r"\D", "", a) for a in _ANGKA_RP.findall(teks or "")}
+
+
+def bersihkan_naskah(data: dict, produk: dict, bahan_ids: list[str], gaya: str = "fitur") -> tuple[dict, list[str]]:
+    """
+    Naskah AI/tempelan -> bentuk segmen yang sama dengan `naskah_lokal`.
+    Bagian yang hilang atau tidak sah diisi dari naskah lokal, bukan ditolak.
+    """
+    lokal = naskah_lokal(produk, bahan_ids, gaya)
+    ganti = {s["jenis"]: s for s in lokal["segmen"]}
+    sah = set(bahan_ids)
+    peringatan: list[str] = []
+
+    def segmen(jenis, isi, cadangan, maks_kata, alasan, i=0):
+        isi = isi if isinstance(isi, dict) else {}
+        narasi, kena = buang_klaim(_rapi(isi.get("narasi"), 300))
+        if kena:
+            peringatan.append(f"Kalimat yang terbaca sebagai testimoni palsu atau janji hasil dibuang: "
+                              f"\"{kena[0]}\".")
+        narasi = _kata(narasi, maks_kata)
+        layar = _kata(_rapi(isi.get("teks_layar"), 60), 6)
+        if periksa_klaim(layar):
+            layar = ""
+        bid = str(isi.get("bahan") or "")
+        return {"jenis": jenis, "teks_layar": layar or cadangan["teks_layar"],
+                "narasi": narasi or cadangan["narasi"],
+                "bahan": bid if bid in sah else _bahan_ke(bahan_ids, i),
+                "alasan": _rapi(isi.get("alasan"), 200) or alasan}
+
+    hasil = [segmen("hook", data.get("hook"), ganti["hook"], 16, "Pembuka dari AI.")]
+    fitur_ai = [f for f in (data.get("fitur") or []) if isinstance(f, dict)][:BATAS_FITUR]
+    fitur_lokal = [s for s in lokal["segmen"] if s["jenis"] == "fitur"]
+    if not fitur_ai:
+        hasil += fitur_lokal
+    for i, f in enumerate(fitur_ai):
+        cad = fitur_lokal[i] if i < len(fitur_lokal) else fitur_lokal[-1] if fitur_lokal else ganti["hook"]
+        s = segmen("fitur", f, cad, 24, "Fitur dari AI.", i + 1)
+        if _angka(s["narasi"]):     # angka harga hanya boleh di adegan harga
+            s["narasi"] = cad["narasi"]
+        hasil.append(s)
+    if "harga" in ganti:
+        s = dict(ganti["harga"])
+        narasi_ai, _kena = buang_klaim(_rapi(data.get("harga_narasi"), 200))
+        harga_sah = {re.sub(r"\D", "", produk["harga"]), re.sub(r"\D", "", produk["harga_coret"])} - {""}
+        if narasi_ai and _angka(narasi_ai) and _angka(narasi_ai) <= harga_sah:
+            s["narasi"], s["alasan"] = narasi_ai, "Narasi harga dari AI; angka dicocokkan dengan isian."
+        elif narasi_ai:
+            peringatan.append("Narasi harga dari AI menyebut angka yang berbeda dari isianmu, jadi diganti.")
+        hasil.append(s)
+    s = dict(ganti["ajakan"])
+    narasi_ai, _kena = buang_klaim(_rapi(data.get("ajakan_narasi"), 200))
+    if narasi_ai and not _angka(narasi_ai):
+        s["narasi"], s["alasan"] = _kata(narasi_ai, 20), "Ajakan dari AI."
+    hasil.append(s)
+
+    t = data.get("terbit") if isinstance(data.get("terbit"), dict) else {}
+    tl = lokal["terbit"]
+    caption, kena = buang_klaim(_rapi(t.get("caption"), 300))
+    if kena:
+        peringatan.append("Kalimat klaim di caption dibuang.")
+    tagar = []
+    for x in t.get("tagar") or []:
+        x = re.sub(r"[^\w]", "", str(x), flags=re.U).lower()
+        if x and len(x) <= 40:
+            tagar.append("#" + x)
+    terbit = {"judul": _rapi(t.get("judul"), 100) or tl["judul"],
+              "caption": caption or tl["caption"],
+              "tagar": list(dict.fromkeys(tagar))[:8] or tl["tagar"]}
+    if _angka(terbit["judul"] + " " + terbit["caption"]) - _angka(produk["harga"] + " " + produk["harga_coret"]):
+        terbit["judul"], terbit["caption"] = tl["judul"], tl["caption"]
+        peringatan.append("Judul atau caption AI menyebut harga yang berbeda, jadi diganti versi lokal.")
+    return ({"judul": _rapi(data.get("judul"), 80) or produk["nama"], "segmen": hasil, "terbit": terbit},
+            list(dict.fromkeys(peringatan)))
+
+
+def naskah_ai(produk: dict, bahan: list[dict], gaya: str, *, utamakan: Optional[str] = None,
+              batal=None) -> tuple[dict, str]:
+    from ..services import penyedia_ai
+    with penyedia_ai.pekerjaan("montase_affiliate"):
+        data, model, _pakai = penyedia_ai.tanya(
+            [{"teks": f"Gaya pembuka: {gaya}.\n\n" + _data_produk(produk, bahan)}],
+            schema=SKEMA_NASKAH, sistem=ATURAN, api_key="", models=[], suhu=0.6,
+            maks_keluaran=3000, batal=batal, utamakan=utamakan)
+    return data or {}, model
+
+
+# --- naskah -> operasi ------------------------------------------------------------
+
+def _ujung_video(dokumen: dict) -> int:
+    for l in dokumen["lajur"]:
+        if l["jenis"] == "video" and not l.get("kunci"):
+            return max((i["mulai"] + i["durasi"] for i in l["item"]), default=0)
+    return 0
+
+
+def detik_segmen(s: dict, narasi: Optional[dict]) -> float:
+    if narasi and narasi.get("durasi"):
+        bicara = float(narasi["durasi"]) + JEDA_NARASI
+    else:
+        bicara = len(s["narasi"].split()) / KATA_PER_DETIK + JEDA_NARASI
+    return round(max(MIN_DETIK.get(s["jenis"], 2.0), bicara), 2)
+
+
+def isi_visual(mulai: int, durasi: int, awal: str, visual: list[dict], posisi: dict, fps: int,
+               urut_zoom: int) -> list[dict]:
+    """
+    Rentang [mulai, mulai+durasi) diisi foto/video, mulai dari bahan `awal`.
+    Foto mengisi sisa rentang dengan zoom pelan; video dipakai paling lama
+    sepanjang dirinya, dan pemakaian berikutnya melanjutkan dari titik terakhir
+    (`posisi`) supaya klip persona yang sama tidak terulang dari detik nol.
+    """
+    if not visual or durasi <= 0:
+        return []
+    ids = [b["id"] for b in visual]
+    k = ids.index(awal) if awal in ids else 0
+    hasil, t, sisa, putaran = [], mulai, durasi, 0
+    while sisa > 0 and putaran < len(visual) * 3:
+        b = visual[k % len(visual)]
+        k += 1
+        putaran += 1
+        if b.get("jenis") == "gambar":
+            masuk = urut_zoom % 2 == 0
+            hasil.append({"bahan": b, "mulai": t, "durasi": sisa, "potong_awal": 0,
+                          "keyframe": {"skala": [{"t": 0, "v": 1.0 if masuk else ZOOM},
+                                                 {"t": sisa, "v": ZOOM if masuk else 1.0, "kurva": "linear"}]}})
+            return hasil
+        total = max(1, round(float(b.get("durasi") or 0) * fps))
+        dari = posisi.get(b["id"], 0)
+        if dari >= total - fps // 2:
+            dari = 0
+        ambil = min(sisa, total - dari)
+        hasil.append({"bahan": b, "mulai": t, "durasi": ambil, "potong_awal": dari, "keyframe": None})
+        posisi[b["id"]] = dari + ambil
+        t += ambil
+        sisa -= ambil
+    return hasil
+
+
+def susun_operasi(dokumen: dict, naskah: dict, visual: list[dict], produk: dict, *,
+                  narasi_bahan: Optional[dict[int, dict]] = None, suara: str = "",
+                  label_ai: bool = True) -> list[dict]:
+    fps = dokumen["kanvas"]["fps"]
+    narasi_bahan = narasi_bahan or {}
+    t0 = t = _ujung_video(dokumen)
+    posisi: dict[str, int] = {}
+    ops: list[dict] = []
+    nomor_fitur = 0
+
+    def op(**isi):
+        ops.append({"id": f"u{len(ops) + 1}", **isi})
+
+    for k, s in enumerate(naskah["segmen"]):
+        nar = narasi_bahan.get(k)
+        durasi = max(1, round(detik_segmen(s, nar) * fps))
+        if s["jenis"] == "fitur":
+            nomor_fitur += 1
+            kel = f"Fitur {nomor_fitur}"
+        else:
+            kel = {"hook": "Hook", "harga": "Harga", "ajakan": "Ajakan"}[s["jenis"]]
+        for v in isi_visual(t, durasi, s["bahan"], visual, posisi, fps, k):
+            b = v["bahan"]
+            info = {x: b.get(x) for x in ("jenis", "nama", "durasi", "lebar", "tinggi", "fps", "ada_suara")}
+            isi = {"jenis": "klip", "kelompok": kel, "label": b.get("nama") or b["id"], "alasan": s["alasan"],
+                   "bahan": b["id"], "bahan_info": info, "mulai": v["mulai"],
+                   "potong_awal": v["potong_awal"], "durasi": v["durasi"]}
+            if v["keyframe"]:
+                isi["keyframe"] = v["keyframe"]
+            op(**isi)
+        if s["jenis"] == "hook":
+            op(jenis="animasi", kelompok=kel, label=f"Hook: {s['teks_layar']}", alasan=s["alasan"],
+               komponen="ko_judul_kinetik", mulai=t, durasi=durasi,
+               props={"teks": s["teks_layar"][:80], "warna": "#FFFFFF", "sorot": "#FFD400",
+                      "ukuran": 110, "jeda": 5})
+        elif s["jenis"] == "harga":
+            op(jenis="animasi", kelompok=kel, label=f"Kartu harga {produk['harga']}", alasan=s["alasan"],
+               komponen="ko_kartu_harga", mulai=t, durasi=durasi,
+               props={"harga": produk["harga"], "coret": produk["harga_coret"], "label": s["teks_layar"][:40],
+                      "warna": WARNA_HARGA})
+        elif s["jenis"] == "ajakan":
+            op(jenis="animasi", kelompok=kel, label=f"Ajakan: {s['teks_layar']}", alasan=s["alasan"],
+               komponen="ko_ajakan_beli", mulai=t, durasi=durasi,
+               props={"teks": s["teks_layar"][:40], "ikon": "keranjang", "warna": WARNA_AJAKAN})
+        elif s["teks_layar"]:
+            op(jenis="teks", kelompok=kel, label=s["teks_layar"], alasan=s["alasan"],
+               teks=s["teks_layar"], mulai=t, durasi=durasi)
+        if nar:
+            op(jenis="audio", kelompok=kel, label="Narasi", alasan=s["narasi"], bahan=nar["id"],
+               bahan_info={x: nar.get(x) for x in ("jenis", "nama", "durasi", "ada_suara")},
+               mulai=t, narasi={"teks": s["narasi"], "suara": suara, "kecepatan": 1})
+        t += durasi
+    if label_ai and t > t0:
+        op(jenis="animasi", kelompok="Label AI", label="Label konten AI",
+           alasan="Konten dengan persona atau suara AI wajib diberi label di TikTok dan platform lain.",
+           komponen="ko_label_ai", mulai=t0, durasi=t - t0, props={"teks": "Dibuat dengan AI"})
+    return ops
+
+
+# --- pekerjaan antrean ------------------------------------------------------------
+
+def _suara_bawaan() -> str:
+    from . import narasi
+    daftar = narasi.daftar_suara()
+    siap = [s for s in daftar if s.get("siap", True)]
+    indo = [s for s in siap if s.get("bahasa") == "id"]
+    return (indo or siap or daftar or [{"id": ""}])[0]["id"]
+
+
+def visual_terpilih(pid: int, bahan_ids: list[str]) -> list[dict]:
+    hasil = []
+    for bid in list(dict.fromkeys(bahan_ids))[:BATAS_BAHAN]:
+        b = repo.ambil_bahan(pid, bid)
+        if b is not None and b.get("jenis") in ("video", "gambar"):
+            hasil.append(b)
+    return hasil
+
+
+def run_affiliate(ctx):
+    """Pekerjaan `montase_affiliate`: produk -> naskah -> narasi -> operasi usulan."""
+    from ..errors import InvalidInput
+    from ..services import penyedia_ai
+    from . import komponen, narasi
+
+    p = ctx.payload
+    pid = int(p.get("profil_id") or profil.kini())
+    proyek = repo.ambil_proyek(pid, p["proyek_id"])
+    if proyek is None:
+        raise InvalidInput("Proyek tidak ditemukan.")
+    dokumen = proyek["dokumen"]
+    produk = produk_bersih(p.get("produk") or {})
+    if not produk["nama"] or not produk["fitur"]:
+        raise InvalidInput("Isi nama produk dan paling sedikit satu fitur.")
+    gaya = p.get("gaya") if p.get("gaya") in GAYA else "fitur"
+    visual = visual_terpilih(pid, list(p.get("bahan") or []))
+    if not visual:
+        raise InvalidInput("Pilih paling sedikit satu foto atau video produk di Bahan saya.")
+    ids = [b["id"] for b in visual]
+    peringatan: list[str] = []
+    sumber, model = "lokal", ""
+
+    ctx.progress(0.1, stage="naskah", message="Menulis naskah")
+    naskah = None
+    tempel = str(p.get("naskah_tempel") or "").strip()
+    if tempel:
+        try:
+            naskah, catatan = bersihkan_naskah(uraikan_tempel(tempel), produk, ids, gaya)
+            sumber, model = "ai", "Claude.ai"
+            peringatan += catatan
+        except GagalAffiliate as e:
+            raise InvalidInput(str(e)) from e
+    elif p.get("pakai_ai", True) and penyedia_ai.ada_ai():
+        try:
+            data, model = naskah_ai(produk, visual, gaya, utamakan=komponen.setelan_koneksi() or None,
+                                    batal=lambda: ctx.cancelled)
+            naskah, catatan = bersihkan_naskah(data, produk, ids, gaya)
+            sumber = "ai"
+            peringatan += catatan
+        except Exception as e:      # noqa: BLE001 - AI pelengkap; templat lokal selalu ada
+            log.warning("Naskah AI gagal: %s", str(e)[:200])
+            peringatan.append("AI tidak menjawab; dipakai naskah dari templat.")
+    if naskah is None:
+        naskah = naskah_lokal(produk, ids, gaya)
+
+    narasi_bahan: dict[int, dict] = {}
+    suara = str(p.get("suara") or "") or _suara_bawaan()
+    if p.get("narasi", True):
+        segmen = naskah["segmen"]
+        for k, s in enumerate(segmen):
+            if ctx.cancelled or not s.get("narasi"):
+                continue
+            ctx.progress(0.4 + 0.5 * k / max(1, len(segmen)), stage="narasi", message="Membacakan narasi")
+            try:
+                narasi_bahan[k] = narasi.buat_narasi(pid, s["narasi"], suara)
+            except narasi.GagalNarasi as e:
+                peringatan.append(str(e))
+                break
+    if produk["harga"]:
+        peringatan.append("Cek lagi harga di marketplace sebelum posting, karena harga bisa berubah.")
+    operasi = susun_operasi(dokumen, naskah, visual, produk, narasi_bahan=narasi_bahan, suara=suara,
+                            label_ai=bool(p.get("label_ai", True)))
+    return {"operasi": operasi, "naskah": naskah, "terbit": naskah["terbit"], "sumber": sumber,
+            "model": model, "peringatan": list(dict.fromkeys(peringatan))}
+
+
+def mulai(proyek_id: str, payload: dict) -> str:
+    from ..services.jobs import queue
+    pid = profil.kini()
+    job_id, _ = queue.enqueue("montase_affiliate", {**payload, "proyek_id": proyek_id, "profil_id": pid},
+                              lane="cpu")
+    return job_id

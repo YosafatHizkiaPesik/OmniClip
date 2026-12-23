@@ -1,0 +1,190 @@
+"""Video affiliate Montase: naskah lokal/AI, penjaga klaim, dan operasinya."""
+
+import unittest
+from unittest import mock
+
+from app.montase import affiliate as A
+
+PRODUK = A.produk_bersih({
+    "nama": "Powerbank Mini 10000mAh", "harga": 89000, "harga_coret": 129000,
+    "fitur": ["Bisa isi dua HP sekaligus", "Ukuran seukuran kartu ATM", "Ada lampu senter kecil", ""],
+    "platform": "tiktok", "untuk_siapa": "sering lupa ngecas HP",
+})
+FOTO = {"id": "g1", "jenis": "gambar", "nama": "foto depan.jpg", "durasi": None, "lebar": 1080,
+        "tinggi": 1080, "fps": None, "ada_suara": False}
+PERSONA = {"id": "v1", "jenis": "video", "nama": "persona flow.mp4", "durasi": 4.0, "lebar": 1080,
+           "tinggi": 1920, "fps": 30, "ada_suara": False}
+DOK = {"kanvas": {"lebar": 1080, "tinggi": 1920, "fps": 30},
+       "lajur": [{"id": "v", "jenis": "video", "item": []}]}
+
+
+class Produk(unittest.TestCase):
+    def test_rupiah_dan_isian_dirapikan(self):
+        self.assertEqual(A.rupiah(89000), "Rp89.000")
+        self.assertEqual(A.rupiah(1250000.4), "Rp1.250.000")
+        self.assertEqual(A.rupiah(None), "")
+        self.assertEqual(PRODUK["harga"], "Rp89.000")
+        self.assertEqual(PRODUK["harga_coret"], "Rp129.000")
+        self.assertEqual(len(PRODUK["fitur"]), 3)
+        self.assertEqual(PRODUK["ajakan"], "Cek keranjang kuning")
+
+    def test_harga_coret_yang_lebih_murah_bukan_diskon(self):
+        p = A.produk_bersih({"nama": "X", "harga": 100000, "harga_coret": 90000, "fitur": ["a"]})
+        self.assertEqual(p["harga_coret"], "")
+        self.assertEqual(A.produk_bersih({"nama": "X", "fitur": ["a"], "platform": "shopee"})["ajakan"],
+                         "Cek link di bio")
+
+
+class Klaim(unittest.TestCase):
+    def test_testimoni_palsu_dan_janji_hasil_terdeteksi(self):
+        for teks in ("Aku udah coba seminggu", "jerawatku hilang", "Dijamin ampuh!",
+                     "bisa menyembuhkan maag", "turun 5 kg", "I tried it"):
+            self.assertTrue(A.periksa_klaim(teks), teks)
+        for teks in ("Bisa isi dua HP sekaligus", "Banyak pembeli suka ukurannya", "Ada lampu senter"):
+            self.assertFalse(A.periksa_klaim(teks), teks)
+
+    def test_hanya_kalimat_berklaim_yang_dibuang(self):
+        sisa, kena = A.buang_klaim("Kapasitasnya 10000mAh. Aku sudah pakai tiap hari. Ringan dibawa.")
+        self.assertEqual(sisa, "Kapasitasnya 10000mAh. Ringan dibawa.")
+        self.assertEqual(len(kena), 1)
+
+
+class NaskahLokal(unittest.TestCase):
+    def test_hook_fitur_harga_ajakan(self):
+        n = A.naskah_lokal(PRODUK, ["g1", "v1"], "alasan")
+        jenis = [s["jenis"] for s in n["segmen"]]
+        self.assertEqual(jenis, ["hook", "fitur", "fitur", "fitur", "harga", "ajakan"])
+        self.assertIn("3 hal", n["segmen"][0]["narasi"])
+        self.assertTrue(n["segmen"][1]["narasi"].startswith("Pertama, bisa"))
+        self.assertIn("Rp89.000", n["segmen"][4]["narasi"])
+        self.assertIn("Rp129.000", n["segmen"][4]["narasi"])
+        self.assertIn("keranjang kuning", n["segmen"][5]["narasi"])
+        self.assertEqual([s["bahan"] for s in n["segmen"][:3]], ["g1", "v1", "g1"])
+        for s in n["segmen"]:
+            self.assertFalse(A.periksa_klaim(s["narasi"]), s["narasi"])
+        self.assertIn("#tiktokshop", n["terbit"]["tagar"])
+
+    def test_gaya_masalah_tanpa_target_jatuh_ke_fitur_dan_tanpa_harga(self):
+        p = A.produk_bersih({"nama": "Botol", "fitur": ["Tahan panas"]})
+        n = A.naskah_lokal(p, ["g1"], "masalah")
+        self.assertEqual([s["jenis"] for s in n["segmen"]], ["hook", "fitur", "ajakan"])
+        self.assertIn("checkout", n["segmen"][0]["narasi"])
+
+
+class NaskahAi(unittest.TestCase):
+    def test_tempelan_claude_dibaca_dari_blok_json(self):
+        balasan = "Siap!\n```json\n{\"hook\": {\"teks_layar\": \"HP lowbat terus?\", \"narasi\": \"x\"}}\n```"
+        self.assertEqual(A.uraikan_tempel(balasan)["hook"]["teks_layar"], "HP lowbat terus?")
+        with self.assertRaises(A.GagalAffiliate):
+            A.uraikan_tempel("maaf, saya tidak bisa")
+
+    def test_klaim_harga_asing_dan_bahan_asing_dibersihkan(self):
+        data = {
+            "hook": {"teks_layar": "HP sering lowbat?", "narasi": "HP kamu sering lowbat pas di jalan?",
+                     "bahan": "zzz"},
+            "fitur": [
+                {"teks_layar": "Dua HP sekaligus", "narasi": "Aku udah coba buat dua HP. Bisa isi dua HP sekaligus.",
+                 "bahan": "v1"},
+                {"teks_layar": "Murah", "narasi": "Cuma Rp49.000 aja!", "bahan": "g1"},
+            ],
+            "harga_narasi": "Sekarang cuma Rp79.000!",
+            "ajakan_narasi": "Langsung cek keranjang kuning ya.",
+            "terbit": {"judul": "Powerbank seukuran kartu", "caption": "Kecil tapi bisa dua HP.",
+                       "tagar": ["powerbank", "#Racun TikTok", ""]},
+        }
+        n, peringatan = A.bersihkan_naskah(data, PRODUK, ["g1", "v1"])
+        seg = n["segmen"]
+        self.assertEqual(seg[0]["bahan"], "g1")                           # bahan asing diganti
+        self.assertEqual(seg[1]["narasi"], "Bisa isi dua HP sekaligus.")  # kalimat testimoni dibuang
+        self.assertNotIn("49.000", seg[2]["narasi"])                     # angka harga di luar adegan harga
+        harga = next(s for s in seg if s["jenis"] == "harga")
+        self.assertIn("Rp89.000", harga["narasi"])                        # angka AI beda -> lokal
+        self.assertEqual(seg[-1]["narasi"], "Langsung cek keranjang kuning ya.")
+        self.assertEqual(n["terbit"]["tagar"], ["#powerbank", "#racuntiktok"])
+        self.assertTrue(any("testimoni" in p for p in peringatan))
+        self.assertTrue(any("harga" in p for p in peringatan))
+
+    def test_bagian_kosong_diisi_lokal(self):
+        n, _ = A.bersihkan_naskah({}, PRODUK, ["g1"])
+        self.assertEqual([s["jenis"] for s in n["segmen"]], ["hook", "fitur", "fitur", "fitur", "harga", "ajakan"])
+        self.assertTrue(n["terbit"]["judul"].startswith("Powerbank"))
+
+
+class Operasi(unittest.TestCase):
+    def test_foto_mengisi_seluruh_adegan_dengan_zoom(self):
+        ops = A.isi_visual(30, 90, "g1", [FOTO], {}, 30, 0)
+        self.assertEqual(len(ops), 1)
+        self.assertEqual(ops[0]["durasi"], 90)
+        self.assertEqual(ops[0]["keyframe"]["skala"][-1], {"t": 90, "v": A.ZOOM, "kurva": "linear"})
+
+    def test_video_pendek_disambung_bahan_berikutnya_dan_dilanjutkan(self):
+        posisi = {}
+        ops = A.isi_visual(0, 180, "v1", [PERSONA, FOTO], posisi, 30, 1)
+        self.assertEqual([(o["bahan"]["id"], o["durasi"]) for o in ops], [("v1", 120), ("g1", 60)])
+        self.assertEqual(posisi["v1"], 120)
+        ops2 = A.isi_visual(180, 30, "v1", [PERSONA, FOTO], posisi, 30, 2)
+        self.assertEqual(ops2[0]["potong_awal"], 0)     # sisa < setengah detik: kembali dari awal
+        posisi["v1"] = 30
+        ops3 = A.isi_visual(210, 30, "v1", [PERSONA, FOTO], posisi, 30, 3)
+        self.assertEqual(ops3[0]["potong_awal"], 30)
+
+    def test_susunan_lengkap_dan_berurutan(self):
+        n = A.naskah_lokal(PRODUK, ["g1", "v1"], "fitur")
+        nar = {0: {"id": "n0", "jenis": "audio", "nama": "n", "durasi": 3.0, "ada_suara": True}}
+        ops = A.susun_operasi(DOK, n, [FOTO, PERSONA], PRODUK, narasi_bahan=nar, suara="edge:gadis")
+        kelompok = list(dict.fromkeys(o["kelompok"] for o in ops))
+        self.assertEqual(kelompok, ["Hook", "Fitur 1", "Fitur 2", "Fitur 3", "Harga", "Ajakan", "Label AI"])
+        hook = [o for o in ops if o["kelompok"] == "Hook"]
+        self.assertEqual(hook[0]["durasi"], round(3.35 * 30))            # narasi 3 dtk + jeda
+        self.assertEqual({o["jenis"] for o in hook}, {"klip", "animasi", "audio"})
+        harga = next(o for o in ops if o.get("komponen") == "ko_kartu_harga")
+        self.assertEqual(harga["props"]["harga"], "Rp89.000")
+        self.assertEqual(harga["props"]["coret"], "Rp129.000")
+        klip = [o for o in ops if o["jenis"] == "klip"]
+        for a, b in zip(klip, klip[1:]):
+            self.assertEqual(a["mulai"] + a["durasi"], b["mulai"])        # lajur video tanpa celah
+        label = ops[-1]
+        self.assertEqual(label["komponen"], "ko_label_ai")
+        self.assertEqual(label["durasi"], klip[-1]["mulai"] + klip[-1]["durasi"])
+        self.assertEqual(len({o["id"] for o in ops}), len(ops))
+
+    def test_tanpa_label_ai(self):
+        n = A.naskah_lokal(PRODUK, ["g1"], "fitur")
+        ops = A.susun_operasi(DOK, n, [FOTO], PRODUK, label_ai=False)
+        self.assertFalse(any(o.get("komponen") == "ko_label_ai" for o in ops))
+
+
+class Pekerjaan(unittest.TestCase):
+    def _jalankan(self, payload=None, ai=None):
+        ctx = mock.Mock(cancelled=False, payload={
+            "proyek_id": "mt_x", "profil_id": 1, "bahan": ["g1", "v1"], "narasi": False,
+            "produk": {"nama": "Powerbank Mini", "harga": 89000, "fitur": ["Bisa isi dua HP"]},
+            **(payload or {})})
+        bahan = {"g1": FOTO, "v1": PERSONA}
+        with mock.patch.object(A.repo, "ambil_proyek", return_value={"dokumen": DOK}), \
+             mock.patch.object(A.repo, "ambil_bahan", side_effect=lambda pid, bid: bahan.get(bid)), \
+             mock.patch("app.services.penyedia_ai.ada_ai", return_value=ai is not None), \
+             mock.patch("app.montase.komponen.setelan_koneksi", return_value=""), \
+             mock.patch.object(A, "naskah_ai", side_effect=ai or AssertionError):
+            return A.run_affiliate(ctx)
+
+    def test_tanpa_ai_templat_lokal(self):
+        h = self._jalankan()
+        self.assertEqual(h["sumber"], "lokal")
+        self.assertTrue(h["operasi"])
+        self.assertTrue(any("harga" in p for p in h["peringatan"]))
+
+    def test_ai_gagal_tetap_ada_draf(self):
+        h = self._jalankan(ai=RuntimeError("kuota habis"))
+        self.assertEqual(h["sumber"], "lokal")
+        self.assertTrue(any("AI tidak menjawab" in p for p in h["peringatan"]))
+
+    def test_tempelan_claude_dipakai(self):
+        tempel = '```json\n{"hook": {"teks_layar": "Lowbat lagi?", "narasi": "HP lowbat lagi?"}, "fitur": []}\n```'
+        h = self._jalankan({"naskah_tempel": tempel})
+        self.assertEqual(h["model"], "Claude.ai")
+        self.assertEqual(h["naskah"]["segmen"][0]["teks_layar"], "Lowbat lagi?")
+
+
+if __name__ == "__main__":
+    unittest.main()

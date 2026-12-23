@@ -1,0 +1,249 @@
+/**
+ * Tab "Affiliate" di panel Bahan: dari data produk menjadi draf video promosi.
+ *
+ * Pemilik menempel nama, harga, dan fitur produk, memilih foto/video produk
+ * (termasuk klip persona dari Flow) di Bahan saya, lalu menekan Susun. Naskah
+ * ditulis koneksi AI yang ada, atau lewat salin-tempel ke Claude.ai, atau
+ * templat lokal; narasinya dibacakan suara gratis. Hasilnya OPERASI usulan
+ * yang sama dengan asisten penyunting (garis putus, terima/tolak), ditambah
+ * judul, caption, dan tagar siap salin untuk diunggah sendiri.
+ */
+import React, { useEffect, useMemo, useState } from 'react';
+import { ClipboardCopy, ClipboardPaste, Loader2, ShoppingBag, Sparkles } from 'lucide-react';
+import { useT } from '../../../lib/i18n';
+import { formatTime } from '../../../utils/timeFormat';
+import { useJobRunner } from '../../../hooks/useJob';
+import JobProgress from '../../../components/JobProgress';
+import { daftarSuara, permintaanAffiliate } from '../api.js';
+import { DaftarUsulan } from './PanelAsisten.jsx';
+
+const KOSONG = {
+  nama: '', harga: '', harga_coret: '', fitur: '', untuk_siapa: '', platform: 'tiktok', ajakan: '',
+};
+
+function angka(teks) {
+  const n = Number(String(teks || '').replace(/[^\d]/g, ''));
+  return n > 0 ? n : null;
+}
+
+/** Isian form -> badan permintaan; fitur satu per baris. */
+export function isiProduk(f) {
+  return {
+    nama: f.nama.trim(),
+    harga: angka(f.harga),
+    harga_coret: angka(f.harga_coret),
+    fitur: f.fitur.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 6),
+    untuk_siapa: f.untuk_siapa.trim(),
+    platform: f.platform,
+    ajakan: f.ajakan.trim(),
+  };
+}
+
+function KartuTerbit({ terbit }) {
+  const t = useT();
+  const [tersalin, setTersalin] = useState(false);
+  if (!terbit) return null;
+  const teks = `${terbit.caption}\n\n${(terbit.tagar || []).join(' ')}`;
+  const salin = async () => {
+    await navigator.clipboard?.writeText(`${terbit.judul}\n\n${teks}`).catch(() => {});
+    setTersalin(true);
+  };
+  return (
+    <section className="montase-bagian montase-affiliate-terbit">
+      <h3><span>{t('montase.affiliate.terbit')}</span></h3>
+      <p><b>{terbit.judul}</b></p>
+      <p className="montase-petunjuk" style={{ whiteSpace: 'pre-wrap' }}>{teks}</p>
+      <button type="button" className="btn-secondary" onClick={salin}>
+        <ClipboardCopy size={13} />{t(tersalin ? 'montase.affiliate.tersalin' : 'montase.affiliate.salin_terbit')}
+      </button>
+      <p className="montase-petunjuk">{t('montase.affiliate.label_ai_ingat')}</p>
+    </section>
+  );
+}
+
+export default function PanelAffiliate({
+  proyekId, bahan, fps, usulan, onUsulan, onTerima, onTolak, onSimpanDulu,
+}) {
+  const t = useT();
+  const [form, setForm] = useState(KOSONG);
+  const [gaya, setGaya] = useState('fitur');
+  const [pilih, setPilih] = useState(null);
+  const [narasi, setNarasi] = useState(true);
+  const [labelAi, setLabelAi] = useState(true);
+  const [suara, setSuara] = useState('');
+  const [daftar, setDaftar] = useState([]);
+  const [modeTempel, setModeTempel] = useState(false);
+  const [tempel, setTempel] = useState('');
+  const [tersalin, setTersalin] = useState(false);
+  const [terbit, setTerbit] = useState(null);
+  const [galat, setGalat] = useState(null);
+  const kerja = useJobRunner();
+
+  const visual = useMemo(() => bahan.filter((b) => b.jenis === 'video' || b.jenis === 'gambar'), [bahan]);
+  const dipilih = pilih ?? new Set(visual.map((b) => b.id));
+  const urutPilih = visual.filter((b) => dipilih.has(b.id)).map((b) => b.id);
+  const produk = isiProduk(form);
+  const siap = produk.nama.length >= 2 && produk.fitur.length > 0 && urutPilih.length > 0;
+  useEffect(() => { daftarSuara().then(setDaftar).catch(() => {}); }, []);
+
+  useEffect(() => {
+    const h = kerja.result;
+    if (!h) return;
+    setTerbit(h.terbit || null);
+    if (!h.operasi?.length) {
+      setGalat(t('montase.asisten.tanpa_usulan'));
+      return;
+    }
+    onUsulan({ ...h, pilih: new Set(h.operasi.map((o) => o.id)) });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kerja.result]);
+
+  const ubah = (kunci) => (e) => setForm((f) => ({ ...f, [kunci]: e.target.value }));
+  const centang = (id, nyala) => {
+    const baru = new Set(dipilih);
+    if (nyala) baru.add(id); else baru.delete(id);
+    setPilih(baru);
+  };
+  const salinPermintaan = async () => {
+    setGalat(null);
+    try {
+      const r = await permintaanAffiliate({ produk, bahan: urutPilih, gaya });
+      await navigator.clipboard?.writeText(r.teks).catch(() => {});
+      setTersalin(true);
+    } catch (e) {
+      setGalat(e.message);
+    }
+  };
+  const susun = async () => {
+    setGalat(null);
+    setTerbit(null);
+    await onSimpanDulu();
+    kerja.run(`/montase/proyek/${proyekId}/affiliate`, {
+      produk, bahan: urutPilih, gaya, narasi, suara, label_ai: labelAi,
+      naskah_tempel: modeTempel ? tempel : '',
+    }).catch((e) => setGalat(e.message));
+  };
+
+  if (usulan) {
+    return (
+      <div className="montase-asisten">
+        <DaftarUsulan usulan={usulan} fps={fps} onPilih={(p) => onUsulan({ ...usulan, pilih: p })}
+                      onTerima={onTerima} onTolak={onTolak} />
+        <KartuTerbit terbit={terbit} />
+      </div>
+    );
+  }
+  return (
+    <div className="montase-asisten montase-affiliate">
+      {galat && <p className="montase-galat" role="alert">{galat}</p>}
+      <section className="montase-bagian">
+        <h3><span><ShoppingBag size={13} /> {t('montase.affiliate.judul')}</span></h3>
+        <p className="montase-petunjuk">{t('montase.affiliate.ket')}</p>
+        <label className="montase-kolom">
+          <span>{t('montase.affiliate.nama')}</span>
+          <input value={form.nama} maxLength={80} onChange={ubah('nama')} placeholder={t('montase.affiliate.nama_contoh')} />
+        </label>
+        <div className="montase-baris-tombol">
+          <label className="montase-kolom">
+            <span>{t('montase.affiliate.harga')}</span>
+            <input inputMode="numeric" value={form.harga} onChange={ubah('harga')} placeholder="89000" />
+          </label>
+          <label className="montase-kolom">
+            <span>{t('montase.affiliate.harga_coret')}</span>
+            <input inputMode="numeric" value={form.harga_coret} onChange={ubah('harga_coret')} placeholder="129000" />
+          </label>
+        </div>
+        <label className="montase-kolom">
+          <span>{t('montase.affiliate.fitur')}</span>
+          <textarea rows={4} maxLength={800} value={form.fitur} onChange={ubah('fitur')}
+                    placeholder={t('montase.affiliate.fitur_contoh')} />
+        </label>
+        <label className="montase-kolom">
+          <span>{t('montase.affiliate.untuk_siapa')}</span>
+          <input value={form.untuk_siapa} maxLength={100} onChange={ubah('untuk_siapa')}
+                 placeholder={t('montase.affiliate.untuk_siapa_contoh')} />
+        </label>
+        <div className="montase-baris-tombol">
+          <label className="montase-kolom">
+            <span>{t('montase.affiliate.platform')}</span>
+            <select value={form.platform} onChange={ubah('platform')}>
+              <option value="tiktok">TikTok Shop</option>
+              <option value="shopee">Shopee</option>
+              <option value="lainnya">{t('montase.affiliate.platform_lain')}</option>
+            </select>
+          </label>
+          <label className="montase-kolom">
+            <span>{t('montase.affiliate.gaya')}</span>
+            <select value={gaya} onChange={(e) => setGaya(e.target.value)}>
+              <option value="fitur">{t('montase.affiliate.gaya_fitur')}</option>
+              <option value="alasan">{t('montase.affiliate.gaya_alasan')}</option>
+              <option value="masalah">{t('montase.affiliate.gaya_masalah')}</option>
+            </select>
+          </label>
+        </div>
+        <label className="montase-kolom">
+          <span>{t('montase.affiliate.ajakan')}</span>
+          <input value={form.ajakan} maxLength={60} onChange={ubah('ajakan')}
+                 placeholder={t(`montase.affiliate.ajakan_${form.platform}`)} />
+        </label>
+      </section>
+      <section className="montase-bagian">
+        <p className="montase-petunjuk">{t('montase.affiliate.pilih_bahan')}</p>
+        {visual.length === 0 && <p className="montase-petunjuk">{t('montase.affiliate.tanpa_bahan')}</p>}
+        <ul className="montase-asisten-klip">
+          {visual.map((b) => (
+            <li key={b.id}>
+              <label className="montase-centang">
+                <input type="checkbox" checked={dipilih.has(b.id)} onChange={(e) => centang(b.id, e.target.checked)} />
+                <span title={b.nama}>{b.nama}</span>
+                <small>{b.jenis === 'gambar' ? t('montase.affiliate.foto') : formatTime(b.durasi || 0)}</small>
+              </label>
+            </li>
+          ))}
+        </ul>
+        <label className="montase-centang">
+          <input type="checkbox" checked={narasi} onChange={(e) => setNarasi(e.target.checked)} />
+          {t('montase.affiliate.narasi')}
+        </label>
+        {narasi && daftar.length > 0 && (
+          <label className="montase-kolom">
+            <span>{t('montase.asisten.suara')}</span>
+            <select value={suara} onChange={(e) => setSuara(e.target.value)}>
+              <option value="">{t('montase.asisten.suara_bawaan')}</option>
+              {daftar.map((s) => <option key={s.id} value={s.id} disabled={!s.siap}>{s.label}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="montase-centang">
+          <input type="checkbox" checked={labelAi} onChange={(e) => setLabelAi(e.target.checked)} />
+          {t('montase.affiliate.label_ai')}
+        </label>
+      </section>
+      <section className="montase-bagian">
+        <label className="montase-centang">
+          <input type="checkbox" checked={modeTempel} onChange={(e) => setModeTempel(e.target.checked)} />
+          {t('montase.affiliate.mode_claude')}
+        </label>
+        {modeTempel && (
+          <>
+            <p className="montase-petunjuk">{t('montase.affiliate.mode_claude_ket')}</p>
+            <button type="button" className="btn-secondary" onClick={salinPermintaan} disabled={!siap}>
+              <ClipboardCopy size={13} />{t(tersalin ? 'montase.affiliate.tersalin' : 'montase.affiliate.salin_permintaan')}
+            </button>
+            <label className="montase-kolom">
+              <span><ClipboardPaste size={12} /> {t('montase.affiliate.tempel')}</span>
+              <textarea rows={4} value={tempel} onChange={(e) => setTempel(e.target.value)} />
+            </label>
+          </>
+        )}
+        <button type="button" className="btn-primary" onClick={susun}
+                disabled={kerja.active || !siap || (modeTempel && tempel.trim().length < 10)}
+        >
+          {kerja.active ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+          {t('montase.affiliate.susun')}
+        </button>
+        {(kerja.job || kerja.error) && <JobProgress job={kerja.job} error={kerja.error} onCancel={kerja.cancel} compact />}
+      </section>
+    </div>
+  );
+}

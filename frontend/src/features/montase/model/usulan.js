@@ -6,7 +6,7 @@
  * dokumen sungguhan sebagai SATU langkah batal.
  *
  * Jenis operasi (waktu dalam bingkai):
- *   klip     {bahan, bahan_info, mulai, potong_awal, durasi}
+ *   klip     {bahan, bahan_info, mulai, potong_awal, durasi, keyframe?}
  *   animasi  {komponen, props, mulai, durasi}
  *   teks     {teks, mulai, durasi}
  *   audio    {bahan, bahan_info, mulai, narasi?}
@@ -44,8 +44,10 @@ function jalankanSatu(d, op) {
     case 'klip': {
       const h = tambahBahan(d, { ...op.bahan_info, id: op.bahan, jenis: op.bahan_info?.jenis || 'video' },
         { mulai: op.mulai });
-      return { dokumen: tandaiAi(h.dokumen, h.itemId, op, { potong_awal: op.potong_awal || 0, durasi: op.durasi }),
-        itemId: h.itemId };
+      const tambahan = { potong_awal: op.potong_awal || 0, durasi: op.durasi };
+      // Foto produk di video affiliate membawa zoom pelan (keyframe skala).
+      if (op.keyframe) tambahan.keyframe = op.keyframe;
+      return { dokumen: tandaiAi(h.dokumen, h.itemId, op, tambahan), itemId: h.itemId };
     }
     case 'animasi': {
       const h = tambahMotion(d, { komponen: op.komponen, modul: { contohProps: op.props ?? {}, durasiBawaan: op.durasi },

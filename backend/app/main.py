@@ -167,6 +167,8 @@ async def lifespan(app: FastAPI):
     # lebih berat daripada menunggu AI.
     from .montase import asisten_ai as montase_asisten
     queue.register("montase_asisten", montase_asisten.run_asisten, lane="cpu")
+    from .montase import affiliate as montase_affiliate
+    queue.register("montase_affiliate", montase_affiliate.run_affiliate, lane="cpu")
     from .montase import jeda as montase_jeda
     queue.register("montase_jeda", montase_jeda.run_jeda, lane="cpu")
     from .montase import bingkai as montase_bingkai

@@ -40,6 +40,7 @@ export const ambilToken = () => apiGet('/montase/token').then((r) => r.token);
 export const buatKomponen = (isi) => apiPost('/montase/komponen/buat', isi);
 export const tempelKomponen = (isi) => apiPost('/montase/komponen/tempel', isi);
 export const permintaanClaude = (isi) => apiPost('/montase/komponen/permintaan-claude', isi);
+export const permintaanAffiliate = (isi) => apiPost('/montase/affiliate/permintaan-claude', isi);
 export const ALAMAT_PAKET_CLAUDE = '/api/montase/komponen/paket-claude';
 export const daftarKomponen = ({ pustaka = false, cari = '' } = {}) =>
   apiGet(`/montase/komponen?pustaka=${pustaka ? 1 : 0}&cari=${encodeURIComponent(cari)}`).then((r) => r.komponen ?? []);
