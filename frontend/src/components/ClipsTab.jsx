@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Film, Download, Trash2, RefreshCw, Loader2, AlertTriangle, Layers, X, UploadCloud,
-  Send, Check, Eye, FolderOpen, Search, Play, ExternalLink, MessageSquarePlus,
+  Send, Check, Eye, FolderOpen, Search, Play, ExternalLink, MessageSquarePlus, ImageIcon,
 } from 'lucide-react';
 import {
   apiGet, apiPost, apiDelete, dijalankanDiKomputerIni, downloadToDisk, mediaUrl, kategoriKlip,
@@ -10,6 +10,7 @@ import { formatTime } from '../utils/timeFormat';
 import { angka, lokal, useT } from '../lib/i18n';
 import UploadModal from './UploadModal';
 import SiapkanTerbit from './SiapkanTerbit';
+import SampulKlip from './SampulKlip';
 
 // Cermin dari PLATFORM di backend/app/services/keterangan.py. Hanya labelnya;
 // aturan tiap platform tetap tinggal di sana.
@@ -155,6 +156,7 @@ export default function ClipsTab() {
   // bentuk jamaknya, dan itu disengaja.
   const [uploading, setUploading] = useState(null);
   const [siapkan, setSiapkan] = useState(null);
+  const [sampul, setSampul] = useState(null);
   // Klip mana yang sudah pernah naik ke mana, dibaca dari riwayat server.
   const [sent, setSent] = useState({});
   const [cari, setCari] = useState('');
@@ -570,6 +572,11 @@ export default function ClipsTab() {
                             aria-label={t('klip.siapkan')} title={t('klip.siapkan_judul')}>
                       <Send size={15} />
                     </button>
+                    <button className={`ikon-btn${clip.sampul ? ' is-on' : ''}`} onClick={() => setSampul(clip)}
+                            aria-label={t('klip.sampul')}
+                            title={clip.sampul ? t('klip.sampul_ada') : t('klip.sampul_judul')}>
+                      <ImageIcon size={15} />
+                    </button>
                     {diKomputerIni && (
                       <button className="ikon-btn" onClick={() => tunjukBerkas(clip.file_name)} disabled={sibuk}
                               aria-label={t('klip.tunjuk')} title={t('klip.tunjuk_judul')}>
@@ -608,6 +615,9 @@ export default function ClipsTab() {
       )}
       {siapkan && (
         <SiapkanTerbit clip={siapkan} onClose={() => setSiapkan(null)} onSelesai={load} />
+      )}
+      {sampul && (
+        <SampulKlip clip={sampul} onClose={() => setSampul(null)} onSelesai={load} />
       )}
     </div>
   );

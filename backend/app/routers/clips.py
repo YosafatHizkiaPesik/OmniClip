@@ -1707,6 +1707,116 @@ async def clip_rapatkan(req: RapatRequest):
     }
 
 
+def _klip_dan_catatan(clip_name: str) -> tuple[Path, Path, dict]:
+    """Jalur klip jadi milik profil aktif, sidecar-nya, dan isinya."""
+    import json as _json
+
+    from ..services import profil
+    from ..services.paths import safe_media_path
+
+    jalur = safe_media_path(profil.kategori_klip(profil.kini()), clip_name)
+    if jalur.suffix.lower() != ".mp4":
+        raise InvalidInput("Sampul hanya bisa dibuat dari klip video.")
+    sidecar = jalur.with_suffix(".json")
+    try:
+        meta = _json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.is_file() else {}
+    except (OSError, _json.JSONDecodeError):
+        meta = {}
+    return jalur, sidecar, meta
+
+
+class MomenSampulModel(BaseModel):
+    t: float = Field(..., ge=0, le=36000)
+    wajah_y: Optional[float] = Field(None, ge=0, le=1)
+    alasan: List[str] = Field(default_factory=list, max_length=8)
+    skor: Optional[float] = None
+
+
+class SampulRequest(BaseModel):
+    clip_name: str
+    # None = teks dari hook atau judul klip; "" = sampul tanpa teks.
+    teks: Optional[str] = Field(None, max_length=200)
+    # Usulan sebelumnya: bila diisi, bingkainya dipakai lagi dan hanya teksnya
+    # yang digambar ulang.
+    waktu: Optional[List[MomenSampulModel]] = Field(None, max_length=3)
+
+
+@router.post("/clip-sampul")
+async def clip_sampul(req: SampulRequest):
+    """
+    Tiga usulan sampul dari momen terkuat klip jadi (services/sampul.py).
+
+    Usulan ditulis sebagai berkas di samping klipnya dan dilayani lewat
+    /api/media seperti klipnya sendiri. Belum ada yang dipakai sampai pengguna
+    memilih satu lewat /clip-sampul/pilih.
+    """
+    import time as _time
+
+    from ..services import profil
+    from ..services import sampul as sampul_svc
+
+    jalur, _, meta = _klip_dan_catatan(req.clip_name)
+    waktu = [m.model_dump() for m in req.waktu] if req.waktu else None
+    hasil = await asyncio.to_thread(sampul_svc.usulkan, jalur, meta,
+                                    teks=req.teks, waktu=waktu)
+    if not hasil["usulan"]:
+        raise AppError("Klip ini terlalu pendek atau gambarnya tidak terbaca, "
+                       "jadi belum ada sampul yang bisa diusulkan.",
+                       code="SAMPUL_KOSONG", status=422)
+    kategori = profil.kategori_klip(profil.kini())
+    versi = int(_time.time())
+    for u in hasil["usulan"]:
+        u["url"] = f"/api/media/{kategori}/{u['berkas']}?v={versi}"
+    terpilih = sampul_svc.nama_terpilih(jalur)
+    hasil["terpilih"] = terpilih.name if terpilih.is_file() else None
+    return hasil
+
+
+class PilihSampulRequest(BaseModel):
+    clip_name: str
+    # Nomor usulan; 0 = buang sampul yang sedang dipakai.
+    n: int = Field(..., ge=0, le=3)
+
+
+@router.post("/clip-sampul/pilih")
+async def clip_sampul_pilih(req: PilihSampulRequest):
+    """
+    Memakai satu usulan sebagai sampul klip, atau membuangnya (n = 0).
+
+    Sampul terpilih disimpan sebagai `<nama>.sampul.jpg` di samping klipnya,
+    dan waktunya dicatat di sidecar. Usulan yang tidak dipilih dibuang supaya
+    folder klip tidak menumpuk gambar yang tidak dipakai siapa pun.
+    """
+    import json as _json
+    import shutil
+    import time as _time
+
+    from ..services import profil
+    from ..services import render as render_svc
+    from ..services import sampul as sampul_svc
+
+    jalur, sidecar, meta = _klip_dan_catatan(req.clip_name)
+    terpilih = sampul_svc.nama_terpilih(jalur)
+    if req.n == 0:
+        terpilih.unlink(missing_ok=True)
+        sampul_svc.buang_usulan(jalur)
+        meta.pop("sampul", None)
+        url = None
+    else:
+        sumber = sampul_svc.nama_usulan(jalur, req.n)
+        if not sumber.is_file():
+            raise NotFound("Usulan sampul itu sudah tidak ada. Buat usulan baru.")
+        await asyncio.to_thread(shutil.copyfile, sumber, terpilih)
+        sampul_svc.buang_usulan(jalur)
+        meta["sampul"] = {"berkas": terpilih.name, "dipilih": _time.time()}
+        url = (f"/api/media/{profil.kategori_klip(profil.kini())}/{terpilih.name}"
+               f"?v={int(_time.time())}")
+    if sidecar.is_file() or meta:
+        sidecar.write_text(_json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    render_svc._DAFTAR_KLIP = None
+    return {"terpilih": terpilih.name if req.n else None, "url": url}
+
+
 class TerbitRequest(BaseModel):
     clip_name: str
     platform: str
@@ -2128,6 +2238,13 @@ def _buang_berkas(path) -> None:
     except OSError:
         # Catatan yang tertinggal tidak merugikan siapa pun; videonya sudah
         # hilang, dan itu yang diminta.
+        pass
+    try:
+        # Sampul dan usulannya milik klip ini; tanpa klipnya tidak berguna.
+        from ..services import sampul as _sampul
+        _sampul.nama_terpilih(path).unlink(missing_ok=True)
+        _sampul.buang_usulan(path)
+    except Exception:                             # noqa: BLE001
         pass
 
 

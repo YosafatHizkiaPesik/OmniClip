@@ -640,6 +640,12 @@ di menu). Hasil angka tiap tes ditulis juga di JOB-4.md bagian 24.
   - Diharapkan: teaser (bila ada), punch-in, efek suara, dan kata penting
     terpasang sekaligus, semuanya bertanda otomatis; sisipan buatan tangan
     tetap di momennya walau klip bertambah panjang.
+- [ ] **111. Sampul klip.** Klip jadi → tombol gambar (Sampul) pada klip
+  podcast yang ada tawanya.
+  - Diharapkan: tiga usulan bertanda otomatis beserta alasannya; teks tidak
+    menutupi wajah; "Ganti teks" menggambar ulang tanpa menunggu lama; "Pakai
+    ini" menyimpan `<nama>.sampul.jpg` di folder klip dan tombolnya menyala;
+    menghapus klip ikut menghapus sampulnya.
 
 **Sesudah semua tes Montase lolos:** buat tag `v1.4.0` (versi sudah 1.4.0 di
 `version.py`); build rilisnya menerbitkan pembaruan ke semua pemasangan.

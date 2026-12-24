@@ -781,6 +781,13 @@ KATALOG = [
      "The promise in the opening is actually answered"),
     ("Sakelar ini tidak dikenal.",
      "This switch is not recognized."),
+    # Sampul klip (services/sampul.py)
+    ("Sampul hanya bisa dibuat dari klip video.",
+     "A cover can only be made from a video clip."),
+    ("Klip ini terlalu pendek atau gambarnya tidak terbaca, jadi belum ada sampul yang bisa diusulkan.",
+     "This clip is too short or its picture can't be read, so no cover can be suggested yet."),
+    ("Usulan sampul itu sudah tidak ada. Buat usulan baru.",
+     "That cover suggestion no longer exists. Make new suggestions."),
     ("Ada tawa atau sorak di dalamnya",
      "Has laughter or cheering in it"),
     ("Berakhir tepat sesudah tawa",

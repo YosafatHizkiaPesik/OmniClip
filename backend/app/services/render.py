@@ -2721,6 +2721,9 @@ def list_local_clips(folder: Optional[Path] = None) -> list[dict]:
             # Takarir terpisah, bila render menulisnya. Klip lama tidak punya,
             # dan tombolnya tidak boleh muncul untuk berkas yang tidak ada.
             "srt": path.with_suffix(".srt").is_file(),
+            # Sampul yang dipilih pengguna (services/sampul.py), bila ada.
+            "sampul": (path.stem + ".sampul.jpg")
+                      if path.with_name(path.stem + ".sampul.jpg").is_file() else None,
         }
         sidecar = path.with_suffix(".json")
         if sidecar.is_file():

@@ -268,6 +268,13 @@ Tahap kedua (24 Desember 2026):
   dengar tawa (`routers/settings.SAKELAR_KLIP`).
 - **Sunting otomatis sekali klik** (`services/sunting_otomatis.py`,
   `/clip-sunting-otomatis`, kartu di tab Batas).
+- **Sampul dari momen terkuat** (`services/sampul.py`, `/clip-sampul`,
+  `/clip-sampul/pilih`, tombol Sampul di Klip jadi): bingkai klip jadi dinilai
+  tiap 0,25 dtk (ketajaman, cahaya, wajah YuNet, suara, tawa, tanpa subtitle,
+  denda potongan adegan dan masa hook), tiga usulan berjarak ≥12% durasi,
+  teks Anton besar di sisi yang tidak berisi wajah dengan angka dan satuannya
+  kuning. Terpilih disimpan `<nama>.sampul.jpg` di samping klip; klip 12 dtk
+  dinilai dan digambar dalam ±2,7 dtk. Belum dipasang ke unggahan YouTube.
 
 ---
 
