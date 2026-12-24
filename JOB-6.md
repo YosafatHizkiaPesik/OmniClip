@@ -108,6 +108,14 @@ Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
 - **A7** `python3 tools/pabrik_affiliate.py tools/contoh_produk_affiliate.json`
   dengan foto sendiri: MP4 per varian di Klip jadi, caption di hasil-affiliate.
 
+## Bentrok dengan cabang lain (diperiksa 24 Des 2026, `git merge-tree`)
+
+- `peningkatan-klip`: tidak bentrok.
+- `claude/ecstatic-davinci-scqbbm` (JOB-5, PR #13): dua bentrok kecil. `CLAUDE.md`
+  (dua baris peta dokumen, pakai keduanya) dan `model/usulan.js` kasus `klip`:
+  di sana ada pembantu `letak(op)` yang sudah meneruskan `keyframe`; pakai
+  `...letak(op)` di kasus `klip` dan buang baris `if (op.keyframe)` dari cabang ini.
+
 ## Berikutnya
 
 - Jalankan `npm test`, `npm run lint`, `npm run build`, dan render satu contoh.
