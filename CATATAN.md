@@ -258,8 +258,16 @@ suntingan tangan, subtitle yang lebih tepat waktu, dan hook yang lebih kuat.
 - **Teaser dan teks hook** (`services/teaser.py`): kalimat terkuat di dalam
   klip diusulkan sebagai segmen pertama; teks hook memakai penilai yang sama.
 
-Yang belum: sinyal tawa (YAMNet) untuk MEMILIH klip dari video penuh. Saat
-ini tawa hanya dipakai di dalam klip yang sudah dipilih.
+Tahap kedua (24 Desember 2026):
+
+- **Tawa memilih klip** (`peristiwa_suara.skor_wav` + `heuristics._skor_reaksi`):
+  YAMNet mendengar seluruh audio per potongan 60,48 dtk; tawa/sorak di dalam
+  klip dan akhir tepat sesudah tawa menaikkan skor (pencampur 0,12). Tanpa
+  model, skornya sama persis dengan sebelumnya.
+- **Sakelar di Pengaturan > Subtitle** untuk waktu subtitle, kata penting, dan
+  dengar tawa (`routers/settings.SAKELAR_KLIP`).
+- **Sunting otomatis sekali klik** (`services/sunting_otomatis.py`,
+  `/clip-sunting-otomatis`, kartu di tab Batas).
 
 ---
 

@@ -626,6 +626,21 @@ di menu). Hasil angka tiap tes ditulis juga di JOB-4.md bagian 24.
     menaruhnya sebagai segmen pertama, subtitle ikut, dan menghapus segmen
     pertama membatalkannya.
 
+- [ ] **108. Tawa memilih klip.** Analisis ulang video stand-up atau podcast
+  lucu (Pengaturan > Subtitle > "Dengarkan tawa" menyala).
+  - Diharapkan: klip yang berisi tawa beralasan "Ada tawa atau sorak di
+    dalamnya" atau "Berakhir tepat sesudah tawa"; analisis lebih lama ±25 dtk
+    per jam video.
+- [ ] **109. Sakelar.** Matikan ketiga sakelar baru di Pengaturan > Subtitle,
+  analisis video baru.
+  - Diharapkan: tidak ada kata hijau, waktu subtitle seperti dulu, tidak ada
+    alasan tawa.
+- [ ] **110. Sunting otomatis.** Tab Batas → **Sunting otomatis** pada klip
+  yang belum disunting (pustaka efek berperan sudah ada).
+  - Diharapkan: teaser (bila ada), punch-in, efek suara, dan kata penting
+    terpasang sekaligus, semuanya bertanda otomatis; sisipan buatan tangan
+    tetap di momennya walau klip bertambah panjang.
+
 **Sesudah semua tes Montase lolos:** buat tag `v1.4.0` (versi sudah 1.4.0 di
 `version.py`); build rilisnya menerbitkan pembaruan ke semua pemasangan.
 
