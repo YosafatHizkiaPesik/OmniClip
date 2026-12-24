@@ -13,7 +13,7 @@ import { useT } from '../lib/i18n';
  * Rupanya sengaja sama dengan `SakelarGumam`: sakelar yang bersebelahan dan
  * berbeda rupa membuat orang mengira cara kerjanya juga berbeda.
  */
-const DAFTAR = ['selaras_waktu', 'kata_tekan', 'dengar_tawa'];
+const DAFTAR = ['selaras_waktu', 'kata_tekan', 'dengar_tawa', 'kosakata'];
 
 export default function SakelarKlip({ helpText }) {
   const t = useT();

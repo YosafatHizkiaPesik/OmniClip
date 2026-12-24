@@ -482,6 +482,10 @@ def rebuild_subtitles_for_segments(
     based = rebase_segments(segments)
     all_lines: list[dict] = []
     all_words: list[Word] = []
+    # Kamus koreksi pengguna (services/kamus_koreksi.py): nama yang selalu
+    # salah dengar dibetulkan di sini, sekali, untuk pratinjau dan render.
+    from .kamus_koreksi import muat as _muat_kamus, terapkan as _koreksi
+    kamus = _muat_kamus()
 
     for seg in based:
         seg_words = slice_words(words, seg["start"], seg["end"])
@@ -496,6 +500,7 @@ def rebuild_subtitles_for_segments(
              **({"sp": w["sp"]} if "sp" in w else {})}
             for w in seg_words
         ]
+        shifted = _koreksi(shifted, kamus)
         all_words.extend(shifted)
         all_lines.extend(words_to_caption_lines(
             shifted, limit=seg["offset"] + seg["duration"]))

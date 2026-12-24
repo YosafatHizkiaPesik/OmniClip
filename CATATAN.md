@@ -275,6 +275,12 @@ Tahap kedua (24 Desember 2026):
   teks Anton besar di sisi yang tidak berisi wajah dengan angka dan satuannya
   kuning. Terpilih disimpan `<nama>.sampul.jpg` di samping klip; klip 12 dtk
   dinilai dan digambar dalam ±2,7 dtk. Belum dipasang ke unggahan YouTube.
+- **Ejaan nama di subtitle** (`services/kamus_koreksi.py`): Whisper diberi
+  `hotwords` dari nama kanal, nama diri dan singkatan di judul, dan kata benar
+  kamus pengguna (≤24 istilah, ≤220 huruf; sakelar "kosakata"). Kamus koreksi
+  "salah → benar" di Pengaturan > Subtitle diterapkan di
+  `rebuild_subtitles_for_segments`, jadi berlaku juga untuk transkrip lama dan
+  caption YouTube. Belum diukur pada video nyata.
 
 ---
 

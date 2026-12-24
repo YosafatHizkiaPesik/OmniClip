@@ -96,8 +96,14 @@ async def get_settings():
         # Peningkatan klip 22-24 Desember 2026; ketiganya bawaannya menyala.
         **{nama: (settings_repo.get(kunci) or "1").strip() != "0"
            for nama, kunci in SAKELAR_KLIP.items()},
+        "kamus_koreksi": _kamus_koreksi(),
         **_openrouter_ringkas(),
     }
+
+
+def _kamus_koreksi() -> list[dict]:
+    from ..services import kamus_koreksi
+    return kamus_koreksi.muat()
 
 
 # --- OpenRouter: cadangan saat kuota Gemini habis -----------------------------
@@ -826,11 +832,30 @@ async def set_buang_gumam(req: SakelarRequest):
 #   selaras_waktu : waktu kata dirapikan ke suaranya (services/selaras_waktu.py)
 #   kata_tekan    : kata penting diusulkan otomatis (services/kata_tekan.py)
 #   dengar_tawa   : tawa di seluruh video ikut memilih klip (peristiwa_suara.py)
+#   kosakata      : nama kanal dan judul dikirim ke Whisper (kamus_koreksi.py)
 SAKELAR_KLIP = {
     "selaras_waktu": "subtitle.selaras_waktu",
     "kata_tekan": "subtitle.kata_tekan",
     "dengar_tawa": "analisis.dengar_tawa",
+    "kosakata": "subtitle.kosakata",
 }
+
+
+class KamusKoreksiRequest(BaseModel):
+    pasangan: list[dict] = Field(default_factory=list, max_length=400)
+
+
+@router.post("/kamus-koreksi")
+async def set_kamus_koreksi(req: KamusKoreksiRequest):
+    """
+    Menyimpan kamus koreksi subtitle (services/kamus_koreksi.py).
+
+    Yang kembali adalah kamus SESUDAH dibersihkan: pasangan ganda, kosong, atau
+    yang tidak mengubah apa pun dibuang, dan antarmuka menampilkan hasil itu,
+    bukan yang diketik.
+    """
+    from ..services import kamus_koreksi
+    return {"status": "ok", "pasangan": kamus_koreksi.simpan(req.pasangan)}
 
 
 class SakelarKlipRequest(BaseModel):

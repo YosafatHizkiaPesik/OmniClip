@@ -646,6 +646,12 @@ di menu). Hasil angka tiap tes ditulis juga di JOB-4.md bagian 24.
     menutupi wajah; "Ganti teks" menggambar ulang tanpa menunggu lama; "Pakai
     ini" menyimpan `<nama>.sampul.jpg` di folder klip dan tombolnya menyala;
     menghapus klip ikut menghapus sampulnya.
+- [ ] **112. Kamus koreksi.** Pengaturan > Subtitle → Kamus koreksi: tambah
+  satu nama yang selalu salah di klip Anda (misalnya nama kanal), simpan, lalu
+  buka klip lama di Studio.
+  - Diharapkan: nama itu sudah benar di subtitle tanpa analisis ulang. Video
+    baru tanpa subtitle YouTube menulis nama kanal dan nama di judul dengan
+    benar lebih sering daripada sebelumnya.
 
 **Sesudah semua tes Montase lolos:** buat tag `v1.4.0` (versi sudah 1.4.0 di
 `version.py`); build rilisnya menerbitkan pembaruan ke semua pemasangan.

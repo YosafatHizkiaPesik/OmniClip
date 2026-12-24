@@ -229,7 +229,8 @@ def deteksi_bahasa(wav_path: str, *, detik: float = 45.0) -> str:
 def _transcribe_file(model, path: str, language: Optional[str],
                      time_offset: float,
                      on_segment: Optional[Callable[[float], None]],
-                     should_cancel: Optional[Callable[[], bool]]) -> tuple[list[dict], str]:
+                     should_cancel: Optional[Callable[[], bool]],
+                     kosakata: Optional[str] = None) -> tuple[list[dict], str]:
     """Menyalin satu file audio dan menggeser semua waktunya dengan `time_offset`."""
     # Beam 5 untuk model `small` ke atas, beam 1 untuk yang lebih kecil.
     #
@@ -252,6 +253,10 @@ def _transcribe_file(model, path: str, language: Optional[str],
         # Keduanya bukan pilihan kosmetik: tanpa ini keheningan panjang memicu
         # repetition loop yang memuntahkan frasa sama selama bermenit-menit.
         condition_on_previous_text=False,
+        # Nama dan istilah yang kemungkinan terucap (services/kamus_koreksi.py).
+        # Hanya dikirim bila ada, supaya panggilan tanpa kosakata sama persis
+        # dengan sebelumnya.
+        **({"hotwords": kosakata} if kosakata else {}),
     )
 
     words: list[dict] = []
@@ -314,6 +319,8 @@ def transcribe_audio(
     language: Optional[str] = None,
     on_progress: Optional[Callable[[float], None]] = None,
     should_cancel: Optional[Callable[[], bool]] = None,
+    # Teks `hotwords`: nama kanal, nama di judul, dan kata dari kamus koreksi.
+    kosakata: Optional[str] = None,
 ) -> tuple[list[dict], str]:
     """
     Menyalin audio jadi daftar kata bertimestamp.
@@ -330,7 +337,7 @@ def transcribe_audio(
         words, lang = _transcribe_file(
             model, wav_path, language, 0.0,
             (lambda end: on_progress(min(1.0, end / duration))) if (on_progress and duration) else None,
-            should_cancel,
+            should_cancel, kosakata,
         )
         log.info("Selesai: %d kata, RSS puncak %d MB", len(words), current_rss_mb())
         return words, lang
@@ -364,7 +371,7 @@ def transcribe_audio(
                     on_progress(min(1.0, (_start + end_in_chunk) / duration))
 
             words, lang = _transcribe_file(model, piece, language, start,
-                                           chunk_progress, should_cancel)
+                                           chunk_progress, should_cancel, kosakata)
             detected = lang or detected
             all_words = _merge_overlap(all_words, words, position)
 

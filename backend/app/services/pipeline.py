@@ -1080,8 +1080,9 @@ def run_auto_clip(ctx: JobContext) -> dict:
             if alasan_model:
                 log.info("Whisper: %s", alasan_model)
                 _stage_progress(ctx, "transcribe", 0.0, alasan_model, paksa=True)
+            from .kamus_koreksi import kosakata_video
             words, language = transcribe_audio(
-                wav, model_size=whisper_model,
+                wav, model_size=whisper_model, kosakata=kosakata_video(info),
                 on_progress=lambda f: _stage_progress(
                     ctx, "transcribe", f,
                     f"Menyalin ucapan… {int(f * duration // 60)}:{int(f * duration % 60):02d}"
