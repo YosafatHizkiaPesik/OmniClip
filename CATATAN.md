@@ -274,7 +274,10 @@ Tahap kedua (24 Desember 2026):
   denda potongan adegan dan masa hook), tiga usulan berjarak ≥12% durasi,
   teks Anton besar di sisi yang tidak berisi wajah dengan angka dan satuannya
   kuning. Terpilih disimpan `<nama>.sampul.jpg` di samping klip; klip 12 dtk
-  dinilai dan digambar dalam ±2,7 dtk. Belum dipasang ke unggahan YouTube.
+  dinilai dan digambar dalam ±2,7 dtk. Saat diunggah ke YouTube, sampul terpilih
+  dipasang lewat `thumbnails.set` (`google_upload.pasang_sampul`); gagalnya
+  (kanal belum terverifikasi, >2 MB, kuota) hanya mengubah pesan, unggahan
+  tetap berhasil. Belum dicoba pada akun sungguhan.
 - **Ejaan nama di subtitle** (`services/kamus_koreksi.py`): Whisper diberi
   `hotwords` dari nama kanal, nama diri dan singkatan di judul, dan kata benar
   kamus pengguna (≤24 istilah, ≤220 huruf; sakelar "kosakata"). Kamus koreksi

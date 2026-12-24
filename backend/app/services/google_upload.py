@@ -784,6 +784,7 @@ def upload_to_youtube(path: Path, *, title: str, description: str = "",
                       privacy: str = "private",
                       category_id: str = "24",
                       sintetis: bool = False,
+                      sampul: Optional[Path] = None,
                       on_progress: Optional[Callable[[float], None]] = None,
                       should_cancel: Optional[Callable[[], bool]] = None) -> dict:
     from googleapiclient.http import MediaFileUpload
@@ -821,7 +822,54 @@ def upload_to_youtube(path: Path, *, title: str, description: str = "",
                                       media_body=media)
     result = _resumable_upload(request, on_progress, should_cancel)
     vid = result["id"]
-    return {"remote_id": vid, "remote_url": f"https://www.youtube.com/watch?v={vid}"}
+    hasil = {"remote_id": vid, "remote_url": f"https://www.youtube.com/watch?v={vid}"}
+    if sampul is not None:
+        hasil["sampul"] = pasang_sampul(service, vid, Path(sampul))
+    return hasil
+
+
+# Batas sampul YouTube: 2 MB, JPG/PNG. services/sampul.py menulis 300-600 KB.
+SAMPUL_MAKS_BYTE = 2 * 1024 * 1024
+
+
+def pasang_sampul(service, video_id: str, jalur: Path) -> dict:
+    """
+    Memasang sampul pilihan pengguna pada video yang BARU terunggah.
+
+    Tidak pernah melempar galat: videonya sudah naik, dan sampul yang gagal
+    tidak boleh membuat unggahan itu tercatat gagal lalu diunggah ulang. Yang
+    kembali adalah {terpasang, alasan}; alasan berupa kunci tetap supaya bisa
+    diterjemahkan antarmuka.
+
+    Dua batasan dari YouTube, bukan dari OmniClip:
+      - kanal harus terverifikasi (nomor telepon) untuk memasang sampul
+        sendiri; tanpa itu API menjawab 403 `forbidden`;
+      - di beranda Shorts, YouTube sering menampilkan bingkai pilihannya
+        sendiri. Sampul ini tetap terlihat di halaman kanal, pencarian, dan
+        saat Shorts-nya dibuka sebagai video biasa.
+
+    Izinnya sudah tercakup `youtube.upload`, jadi tidak perlu menyambung ulang.
+    """
+    try:
+        if not jalur.is_file():
+            return {"terpasang": False, "alasan": "tidak_ada"}
+        if jalur.stat().st_size > SAMPUL_MAKS_BYTE:
+            return {"terpasang": False, "alasan": "terlalu_besar"}
+        from googleapiclient.http import MediaFileUpload
+        media = MediaFileUpload(str(jalur), mimetype="image/jpeg", resumable=False)
+        service.thumbnails().set(videoId=video_id, media_body=media).execute()
+        return {"terpasang": True, "alasan": ""}
+    except Exception as e:                       # noqa: BLE001
+        teks = str(e).lower()
+        status = getattr(getattr(e, "resp", None), "status", None)
+        if status == 403 or "forbidden" in teks or "permission" in teks:
+            alasan = "kanal_belum_terverifikasi"
+        elif "quota" in teks:
+            alasan = "kuota"
+        else:
+            alasan = "gagal"
+        log.warning("Sampul untuk %s tidak terpasang (%s): %s", video_id, alasan, str(e)[:200])
+        return {"terpasang": False, "alasan": alasan}
 
 
 def explain_error(exc: Exception) -> str:

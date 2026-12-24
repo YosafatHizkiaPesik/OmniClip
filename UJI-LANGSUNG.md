@@ -645,7 +645,9 @@ di menu). Hasil angka tiap tes ditulis juga di JOB-4.md bagian 24.
   - Diharapkan: tiga usulan bertanda otomatis beserta alasannya; teks tidak
     menutupi wajah; "Ganti teks" menggambar ulang tanpa menunggu lama; "Pakai
     ini" menyimpan `<nama>.sampul.jpg` di folder klip dan tombolnya menyala;
-    menghapus klip ikut menghapus sampulnya.
+    menghapus klip ikut menghapus sampulnya. Unggah klip itu ke YouTube
+    sebagai privat: sampulnya terpasang (kanal harus terverifikasi telepon),
+    atau pesan unggahan menyebut kenapa tidak.
 - [ ] **112. Kamus koreksi.** Pengaturan > Subtitle → Kamus koreksi: tambah
   satu nama yang selalu salah di klip Anda (misalnya nama kanal), simpan, lalu
   buka klip lama di Studio.

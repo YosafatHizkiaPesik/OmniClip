@@ -196,7 +196,7 @@ export default {
   'klip.sampul_judul': "Buat sampul dari momen terkuat klip ini",
   'klip.sampul_ada': "Sampul sudah dipilih. Buka untuk mengunduh atau menggantinya",
   'sampul.judul': "Sampul klip",
-  'sampul.ket': "Tiga usulan dari momen terkuat klip ini: wajah yang jelas, tawa, atau suara yang memuncak. Teksnya diletakkan menjauhi wajah. Belum ada yang dipakai sampai Anda memilih satu.",
+  'sampul.ket': "Tiga usulan dari momen terkuat klip ini: wajah yang jelas, tawa, atau suara yang memuncak. Teksnya diletakkan menjauhi wajah. Belum ada yang dipakai sampai Anda memilih satu. Sampul terpilih ikut dipasang saat klip diunggah ke YouTube lewat OmniClip.",
   'sampul.dipakai': "Sampul dipakai",
   'sampul.unduh': "Unduh sampul",
   'sampul.buang': "Buang sampul",

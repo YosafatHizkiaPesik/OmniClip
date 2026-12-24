@@ -1994,6 +1994,14 @@ def run_upload(ctx: JobContext) -> dict:
         ctx.progress(0.02 + 0.96 * frac, stage="upload",
                      message=f"Mengirim ke {label}… {int(frac * 100)}%")
 
+    # Sampul pilihan pengguna (services/sampul.py), bila ada. Tanpa pilihan,
+    # YouTube memilih sendiri seperti sebelumnya.
+    sampul_klip = None
+    if target == "youtube":
+        from .sampul import nama_terpilih
+        calon = nama_terpilih(path)
+        sampul_klip = calon if calon.is_file() else None
+
     try:
         if target == "youtube":
             result = upload_to_youtube(
@@ -2004,6 +2012,7 @@ def run_upload(ctx: JobContext) -> dict:
                 privacy=ctx.payload.get("privacy", "private"),
                 category_id=ctx.payload.get("kategori") or "24",
                 sintetis=bool(ctx.payload.get("sintetis")),
+                sampul=sampul_klip,
                 on_progress=on_progress,
                 should_cancel=lambda: ctx.cancelled,
             )
@@ -2028,10 +2037,29 @@ def run_upload(ctx: JobContext) -> dict:
         uploads_repo.finish(upload_id, remote_id=result["remote_id"],
                             remote_url=result["remote_url"])
 
-    ctx.progress(1.0, stage="done", message=f"Terunggah ke {label}.")
+    sampul_hasil = result.get("sampul")
+    pesan = f"Terunggah ke {label}."
+    if sampul_hasil and not sampul_hasil.get("terpasang"):
+        pesan = PESAN_SAMPUL_GAGAL.get(sampul_hasil.get("alasan"), PESAN_SAMPUL_GAGAL["gagal"])
+    elif sampul_hasil:
+        pesan = "Terunggah ke YouTube, dengan sampul pilihan Anda."
+    ctx.progress(1.0, stage="done", message=pesan)
     return {
         "clip_name": clip_name,
         "target": target,
         "remote_id": result["remote_id"],
         "remote_url": result["remote_url"],
+        **({"sampul": sampul_hasil} if sampul_hasil else {}),
     }
+
+
+# Videonya sudah naik di semua kasus ini; yang gagal hanya sampulnya.
+PESAN_SAMPUL_GAGAL = {
+    "kanal_belum_terverifikasi": ("Terunggah ke YouTube, tapi sampulnya tidak terpasang: "
+                                  "kanal perlu diverifikasi dengan nomor telepon di "
+                                  "YouTube Studio untuk memakai sampul sendiri."),
+    "terlalu_besar": "Terunggah ke YouTube, tapi sampulnya lebih dari 2 MB, jadi tidak terpasang.",
+    "kuota": "Terunggah ke YouTube, tapi kuota harian habis sebelum sampulnya terpasang.",
+    "tidak_ada": "Terunggah ke YouTube. Sampulnya sudah tidak ada di folder klip.",
+    "gagal": "Terunggah ke YouTube, tapi sampulnya tidak terpasang. Pasang sendiri di YouTube Studio.",
+}

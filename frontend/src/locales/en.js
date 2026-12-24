@@ -195,7 +195,7 @@ export default {
   'klip.sampul_judul': "Make a cover from this clip's strongest moment",
   'klip.sampul_ada': "A cover is chosen. Open it to download or change it",
   'sampul.judul': "Clip cover",
-  'sampul.ket': "Three suggestions from this clip's strongest moments: a clear face, laughter, or a peak in the sound. The text is placed away from the face. Nothing is used until you pick one.",
+  'sampul.ket': "Three suggestions from this clip's strongest moments: a clear face, laughter, or a peak in the sound. The text is placed away from the face. Nothing is used until you pick one. The chosen cover is also set when the clip is uploaded to YouTube through OmniClip.",
   'sampul.dipakai': "Cover in use",
   'sampul.unduh': "Download cover",
   'sampul.buang': "Remove cover",
