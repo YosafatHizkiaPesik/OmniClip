@@ -1,4 +1,4 @@
-# JOB-5: Video affiliate gratis
+# JOB-6: Video affiliate gratis
 
 Diminta pemilik 23 Desember 2026: "sistem yang bisa kita generate video
 affiliate secara GRATIS". Dibangun di dalam Montase (sesuai K-1 di JOB-4),
@@ -41,6 +41,30 @@ cepat). Hasilnya masuk Bahan saya bernama "Video AI - ...".
 - Belum pernah dipanggil sungguhan: jaringan lingkungan pengembangan tidak
   menjangkau Hugging Face. Tes memakai klien tiruan.
 
+## Variasi hook untuk uji A/B
+
+Setiap naskah membawa sampai tiga hook (`hook_varian`): dari AI (hook utama +
+`hook_alternatif`, dibersihkan dari klaim) dan ditambal templat lokal dari gaya
+lain. Di panel, "Variasi hook" menukar pembuka tanpa menulis ulang naskah:
+naskah dikirim balik (`naskah` + `hook_ke`) dan diperiksa ulang
+`bersihkan_naskah`. Varian A selalu di depan (`ke_bentuk_ai`), jadi `hook_ke`
+menunjuk varian yang sama walau naskah sudah pernah ditukar.
+
+## Pabrik dari kode (tools/pabrik_affiliate.py)
+
+Satu `produk.json` berisi banyak produk -> proyek Montase dan MP4 per produk
+per varian hook, lewat server lokal yang sedang jalan. Operasi diterapkan
+dengan `model/usulan.js` editor lewat Node (`tools/terapkan_usulan.mjs`), bukan
+salinan logikanya. Contoh berkas: `tools/contoh_produk_affiliate.json`.
+Judul/caption/tagar ditulis ke `hasil-affiliate/<produk>-<A|B|C>.txt`, ringkasan
+ke `ringkasan.json`. Tidak mengunggah apa pun.
+
+    ./start-backend.sh
+    python3 tools/pabrik_affiliate.py produk.json            # susun + render
+    python3 tools/pabrik_affiliate.py produk.json --tanpa-render
+
+Butuh repo (bukan aplikasi exe) karena memakai `frontend/src` dan Node.
+
 ## Pagar yang sengaja dipasang
 
 - Kalimat testimoni palsu ("aku sudah coba", "jerawatku hilang") dan janji
@@ -59,10 +83,35 @@ cepat). Hasilnya masuk Bahan saya bernama "Video AI - ...".
 | Panel Affiliate, animasi baru, kamus id/en | ✅ 135 tes frontend lulus, lint bersih untuk berkas baru, build berhasil (23 Des 2026) |
 | Uji ujung ke ujung di server lokal | ✅ impor 2 foto + 1 klip, naskah 6 adegan, 14 operasi, diterapkan `usulan.js` tanpa yang dilewati, dokumen 18,2 detik tersimpan |
 | Klip video AI gratis | 🟨 dibangun dan teruji dengan klien tiruan; belum dipanggil ke Hugging Face sungguhan |
+| Variasi hook A/B (backend + panel) | ✅ teruji (24 Des 2026) |
+| Pabrik dari kode | ✅ uji nyata di server lokal tanpa render: 2 produk -> 5 proyek (3 + 2 varian), caption .txt dan ringkasan.json; produk.json yang salah ditolak sebelum apa pun dibuat |
 | Render contoh video | ⛔ Chrome Headless Shell tidak bisa diunduh di lingkungan pengembangan (host diblokir); render perlu diuji di komputer pemilik. Suara Microsoft juga tidak terjangkau di sana. |
+
+## Uji pemilik (di laptop, dari cabang `pabrik-affiliate`)
+
+Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
+
+- **A1** Montase > proyek 9:16 > tab Affiliate: isi produk, pilih 2 foto + 1
+  klip, Susun. Usulan bergaris putus muncul: hook, fitur, kartu harga, ajakan,
+  label AI. Terima semua, putar pratinjau: foto bergerak pelan, kartu harga
+  menampilkan coret dan persen diskon.
+- **A2** Narasi terdengar (suara Microsoft butuh internet; Piper butuh dipasang
+  dulu di Studio Klip).
+- **A3** Ekspor: MP4 muncul di Klip jadi, durasi sekitar 15-25 detik.
+- **A4** Variasi hook: tekan "Pakai" pada varian B; usulan diganti, hanya
+  pembukanya yang berubah.
+- **A5** Mode Claude.ai: salin permintaan, tempel di Claude.ai, tempel
+  balasannya, Susun. Sumber usulan tertulis AI.
+- **A6** Klip AI gratis: pilih foto, Buat klip AI. Tunggu antrean Hugging Face;
+  klip "Video AI - ..." muncul di Bahan saya. Ulangi sampai jatah habis: pesan
+  jatah GPU habis harus jelas.
+- **A7** `python3 tools/pabrik_affiliate.py tools/contoh_produk_affiliate.json`
+  dengan foto sendiri: MP4 per varian di Klip jadi, caption di hasil-affiliate.
 
 ## Berikutnya
 
 - Jalankan `npm test`, `npm run lint`, `npm run build`, dan render satu contoh.
-- Ide lanjutan: beberapa varian hook sekaligus untuk uji A/B, antrean banyak
-  produk sekaligus, musik latar dari pustaka pemilik.
+- Ide lanjutan: musik latar dari pustaka pemilik dengan volume turun saat
+  narasi; subtitle otomatis dari narasi di jalur batch; tanda "visual AI" di
+  sidecar ekspor untuk klip dari Hugging Face (sekarang baru suara sintetis
+  yang ditandai); impor data produk dari teks yang ditempel dari halaman toko.

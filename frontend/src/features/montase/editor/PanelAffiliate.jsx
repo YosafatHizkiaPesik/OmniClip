@@ -167,6 +167,7 @@ export default function PanelAffiliate({
   const [tempel, setTempel] = useState('');
   const [tersalin, setTersalin] = useState(false);
   const [terbit, setTerbit] = useState(null);
+  const [hasil, setHasil] = useState(null);
   const [galat, setGalat] = useState(null);
   const kerja = useJobRunner();
 
@@ -181,6 +182,7 @@ export default function PanelAffiliate({
     const h = kerja.result;
     if (!h) return;
     setTerbit(h.terbit || null);
+    setHasil(h);
     if (!h.operasi?.length) {
       setGalat(t('montase.asisten.tanpa_usulan'));
       return;
@@ -205,14 +207,22 @@ export default function PanelAffiliate({
       setGalat(e.message);
     }
   };
-  const susun = async () => {
+  const susun = async (lanjutan = {}) => {
     setGalat(null);
     setTerbit(null);
     await onSimpanDulu();
     kerja.run(`/montase/proyek/${proyekId}/affiliate`, {
       produk, bahan: urutPilih, gaya, narasi, suara, label_ai: labelAi,
-      naskah_tempel: modeTempel ? tempel : '',
+      naskah_tempel: modeTempel && !lanjutan.naskah ? tempel : '',
+      ...lanjutan,
     }).catch((e) => setGalat(e.message));
+  };
+  // Ganti hook: naskah yang sama dikirim balik (tidak ditulis ulang AI), hanya
+  // hook-nya yang ditukar. Usulan lama ditolak dulu supaya tidak menumpuk.
+  const gantiHook = (ke) => {
+    if (!hasil?.naskah) return;
+    onTolak();
+    susun({ naskah: hasil.naskah, sumber: hasil.sumber === 'ai' ? 'ai' : 'lokal', hook_ke: ke });
   };
 
   if (usulan) {
@@ -220,6 +230,26 @@ export default function PanelAffiliate({
       <div className="montase-asisten">
         <DaftarUsulan usulan={usulan} fps={fps} onPilih={(p) => onUsulan({ ...usulan, pilih: p })}
                       onTerima={onTerima} onTolak={onTolak} />
+        {hasil?.hook_varian?.length > 1 && (
+          <section className="montase-bagian">
+            <h3><span>{t('montase.affiliate.varian_judul')}</span></h3>
+            <p className="montase-petunjuk">{t('montase.affiliate.varian_ket')}</p>
+            <ul className="montase-asisten-klip">
+              {hasil.hook_varian.map((v, i) => (
+                <li key={v.teks_layar}>
+                  <span><b>{String.fromCharCode(65 + i)}.</b> {v.teks_layar}</span>
+                  {i === (hasil.hook_ke || 0)
+                    ? <small>{t('montase.affiliate.varian_dipakai')}</small>
+                    : (
+                      <button type="button" className="btn-secondary" disabled={kerja.active} onClick={() => gantiHook(i)}>
+                        {t('montase.affiliate.varian_pakai')}
+                      </button>
+                    )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <KartuTerbit terbit={terbit} />
       </div>
     );
@@ -328,7 +358,7 @@ export default function PanelAffiliate({
             </label>
           </>
         )}
-        <button type="button" className="btn-primary" onClick={susun}
+        <button type="button" className="btn-primary" onClick={() => susun()}
                 disabled={kerja.active || !siap || (modeTempel && tempel.trim().length < 10)}
         >
           {kerja.active ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}

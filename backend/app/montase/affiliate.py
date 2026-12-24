@@ -46,6 +46,7 @@ log = logging.getLogger("omniclip.montase.affiliate")
 
 BATAS_BAHAN = 12
 BATAS_FITUR = 6
+BATAS_VARIAN = 3          # hook untuk uji A/B: lebih dari tiga jarang diunggah semua
 KATA_PER_DETIK = 2.6        # laju baca suara Indonesia di kecepatan 1, untuk perkiraan tanpa narasi
 JEDA_NARASI = 0.35
 MIN_DETIK = {"hook": 2.5, "fitur": 2.0, "harga": 2.5, "ajakan": 3.0}
@@ -128,6 +129,9 @@ POLA_KLAIM = [
     re.compile(r"\b(aku|saya|gue|gw|gua)\s+(udah|sudah|pernah|lagi|baru)?\s*(pakai|pake|coba|cobain|"
                r"beli|rasain|rasakan|buktiin|buktikan)\b", re.I),
     re.compile(r"\b(kulit|jerawat|wajah|muka|rambut|perut|badan|berat\s+badan)ku\b", re.I),
+    re.compile(r"\b(aku|saya|gue|gw|gua)\s+(nyesel|menyesal|puas\s+banget|ketagihan|jatuh\s+cinta|langsung\s+suka)\b",
+               re.I),
+    re.compile(r"\b(nyesel|menyesal)\s+(telat|baru)\s+beli\b", re.I),
     re.compile(r"\bi\s+(have\s+)?(tried|used|bought)\b", re.I),
     re.compile(r"\bmy\s+(skin|acne|hair|face|weight)\b", re.I),
     # Janji hasil dan klaim kesehatan.
@@ -163,21 +167,38 @@ def _bahan_ke(bahan_ids: list[str], i: int) -> str:
     return bahan_ids[i % len(bahan_ids)] if bahan_ids else ""
 
 
+def hook_lokal(produk: dict, gaya: str) -> dict:
+    nama, n = produk["nama"], len(produk["fitur"])
+    if gaya == "alasan":
+        return {"teks_layar": f"{n} alasan layak dicek",
+                "narasi": f"Ini {n} hal yang bikin {nama} layak kamu pertimbangkan."}
+    if gaya == "masalah" and produk["untuk_siapa"]:
+        return {"teks_layar": _kata(f"Buat kamu yang {produk['untuk_siapa']}", 7),
+                "narasi": f"Buat kamu yang {produk['untuk_siapa']}, coba lihat {nama} ini."}
+    return {"teks_layar": "Cek dulu sebelum checkout",
+            "narasi": f"Lagi cari {nama}? Cek dulu fiturnya sebelum checkout."}
+
+
+def varian_lokal(produk: dict, gaya: str) -> list[dict]:
+    """Hook dari semua gaya yang bisa dibuat, gaya terpilih lebih dulu (untuk uji A/B)."""
+    urut = [gaya] + [g for g in GAYA if g != gaya]
+    hasil = []
+    for g in urut:
+        if g == "masalah" and not produk["untuk_siapa"]:
+            continue
+        h = hook_lokal(produk, g)
+        if h["teks_layar"] not in {x["teks_layar"] for x in hasil}:
+            hasil.append(h)
+    return hasil[:BATAS_VARIAN]
+
+
 def naskah_lokal(produk: dict, bahan_ids: list[str], gaya: str = "fitur") -> dict:
     """Naskah dari templat, tanpa AI. Tidak memuat klaim yang tidak diisi pemiliknya."""
     nama, fitur = produk["nama"], produk["fitur"]
     gaya = gaya if gaya in GAYA else "fitur"
     if gaya == "masalah" and not produk["untuk_siapa"]:
         gaya = "fitur"
-    n = len(fitur)
-    if gaya == "alasan":
-        hook = {"teks_layar": f"{n} alasan layak dicek", "narasi": f"Ini {n} hal yang bikin {nama} layak kamu pertimbangkan."}
-    elif gaya == "masalah":
-        hook = {"teks_layar": _kata(f"Buat kamu yang {produk['untuk_siapa']}", 7),
-                "narasi": f"Buat kamu yang {produk['untuk_siapa']}, coba lihat {nama} ini."}
-    else:
-        hook = {"teks_layar": "Cek dulu sebelum checkout",
-                "narasi": f"Lagi cari {nama}? Cek dulu fiturnya sebelum checkout."}
+    hook = hook_lokal(produk, gaya)
     segmen = [{"jenis": "hook", **hook, "bahan": _bahan_ke(bahan_ids, 0),
                "alasan": f"Pembuka gaya '{gaya}' dari templat lokal."}]
     for i, f in enumerate(fitur):
@@ -193,13 +214,19 @@ def naskah_lokal(produk: dict, bahan_ids: list[str], gaya: str = "fitur") -> dic
     segmen.append({"jenis": "ajakan", "teks_layar": produk["ajakan"],
                    "narasi": f"Kalau tertarik, {produk['ajakan'][0].lower() + produk['ajakan'][1:]} ya.",
                    "bahan": _bahan_ke(bahan_ids, len(fitur) + 1), "alasan": "Ajakan sesuai platform."})
-    return {"judul": nama, "segmen": segmen, "terbit": terbit_lokal(produk)}
+    return {"judul": nama, "segmen": segmen, "terbit": terbit_lokal(produk),
+            "hook_varian": varian_lokal(produk, gaya)}
+
+
+# Kata di nama produk yang tidak ada gunanya sebagai tagar.
+TAGAR_UMUM = {"mini", "baru", "murah", "original", "ori", "promo", "diskon", "termurah", "terbaru", "plus",
+              "super", "best", "new", "pro", "max", "untuk", "dengan", "yang"}
 
 
 def _tagar_dari(teks: str) -> list[str]:
     hasil = []
     for w in re.findall(r"[A-Za-z0-9]+", teks or ""):
-        if len(w) >= 4 and not w.isdigit():
+        if len(w) >= 4 and not w.isdigit() and w.lower() not in TAGAR_UMUM:
             hasil.append("#" + w.lower())
     return hasil
 
@@ -228,6 +255,9 @@ SKEMA_NASKAH = {
             "teks_layar": {"type": "STRING"}, "narasi": {"type": "STRING"}, "bahan": {"type": "STRING"},
             "alasan": {"type": "STRING"},
         }, "required": ["teks_layar", "narasi"]}},
+        "hook_alternatif": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+            "teks_layar": {"type": "STRING"}, "narasi": {"type": "STRING"},
+        }, "required": ["teks_layar", "narasi"]}},
         "harga_narasi": {"type": "STRING"},
         "ajakan_narasi": {"type": "STRING"},
         "terbit": {"type": "OBJECT", "properties": {
@@ -249,6 +279,7 @@ Aturan:
 - Jangan mengarang batas waktu ("promo hari ini saja") atau stok ("tinggal sedikit").
 - hook: `teks_layar` paling banyak 6 kata, `narasi` 1 kalimat (paling banyak 14 kata) yang membuat orang
   berhenti menggulir, misalnya pertanyaan atau masalah yang dialami target pembeli.
+- hook_alternatif: 2 hook lain dengan sudut berbeda (pertanyaan, masalah, rasa penasaran), aturan sama.
 - fitur: satu adegan per fitur dari data, urutan paling menarik dulu. `teks_layar` paling banyak 6 kata,
   `narasi` paling banyak 20 kata. `bahan` = id foto/video yang paling cocok dari daftar bahan (boleh kosong).
 - harga_narasi: 1 kalimat yang menyebut harga (dan harga normal bila ada). Kosongkan bila harga tidak ada.
@@ -283,6 +314,7 @@ def permintaan_claude(produk: dict, bahan: list[dict], gaya: str = "fitur") -> s
         _data_produk(produk, bahan),
         "",
         "Balas HANYA dengan satu blok ```json berisi objek dengan kunci: judul, hook {teks_layar, narasi, bahan},",
+        "hook_alternatif [{teks_layar, narasi}],",
         "fitur [{teks_layar, narasi, bahan, alasan}], harga_narasi, ajakan_narasi, terbit {judul, caption, tagar}.",
     ])
 
@@ -326,7 +358,7 @@ def bersihkan_naskah(data: dict, produk: dict, bahan_ids: list[str], gaya: str =
             peringatan.append(f"Kalimat yang terbaca sebagai testimoni palsu atau janji hasil dibuang: "
                               f"\"{kena[0]}\".")
         narasi = _kata(narasi, maks_kata)
-        layar = _kata(_rapi(isi.get("teks_layar"), 60), 6)
+        layar = _kata(_rapi(isi.get("teks_layar"), 60), 7)
         if periksa_klaim(layar):
             layar = ""
         bid = str(isi.get("bahan") or "")
@@ -377,8 +409,51 @@ def bersihkan_naskah(data: dict, produk: dict, bahan_ids: list[str], gaya: str =
     if _angka(terbit["judul"] + " " + terbit["caption"]) - _angka(produk["harga"] + " " + produk["harga_coret"]):
         terbit["judul"], terbit["caption"] = tl["judul"], tl["caption"]
         peringatan.append("Judul atau caption AI menyebut harga yang berbeda, jadi diganti versi lokal.")
-    return ({"judul": _rapi(data.get("judul"), 80) or produk["nama"], "segmen": hasil, "terbit": terbit},
-            list(dict.fromkeys(peringatan)))
+    varian = [{"teks_layar": hasil[0]["teks_layar"], "narasi": hasil[0]["narasi"]}]
+    for h in data.get("hook_alternatif") or []:
+        if not isinstance(h, dict):
+            continue
+        narasi, kena = buang_klaim(_rapi(h.get("narasi"), 200))
+        layar = _kata(_rapi(h.get("teks_layar"), 60), 7)
+        if kena or not narasi or not layar or periksa_klaim(layar) or _angka(narasi):
+            continue
+        if layar not in {v["teks_layar"] for v in varian}:
+            varian.append({"teks_layar": layar, "narasi": _kata(narasi, 16)})
+    for v in lokal["hook_varian"]:
+        if len(varian) >= BATAS_VARIAN:
+            break
+        if v["teks_layar"] not in {x["teks_layar"] for x in varian}:
+            varian.append(v)
+    return ({"judul": _rapi(data.get("judul"), 80) or produk["nama"], "segmen": hasil, "terbit": terbit,
+             "hook_varian": varian[:BATAS_VARIAN]}, list(dict.fromkeys(peringatan)))
+
+
+def ke_bentuk_ai(naskah: dict) -> dict:
+    """Naskah internal -> bentuk jawaban AI, supaya naskah yang dikirim balik
+    dari panel (ganti hook, batch) diperiksa ulang oleh `bersihkan_naskah`."""
+    seg = naskah.get("segmen") or []
+    satu = lambda j: next((s for s in seg if s.get("jenis") == j), {})  # noqa: E731
+    hook = dict(satu("hook"))
+    varian = naskah.get("hook_varian") or []
+    if varian:      # varian A tetap di depan, jadi `hook_ke` selalu menunjuk varian yang sama
+        hook.update(teks_layar=varian[0].get("teks_layar", ""), narasi=varian[0].get("narasi", ""))
+    return {"judul": naskah.get("judul"), "hook": hook,
+            "fitur": [s for s in seg if s.get("jenis") == "fitur"],
+            "hook_alternatif": [v for v in naskah.get("hook_varian") or []][1:],
+            "harga_narasi": satu("harga").get("narasi", ""), "ajakan_narasi": satu("ajakan").get("narasi", ""),
+            "terbit": naskah.get("terbit") or {}}
+
+
+def pakai_hook(naskah: dict, ke: int) -> dict:
+    """Hook ke-`ke` dari varian menjadi hook naskah; teks lain tidak berubah."""
+    varian = naskah.get("hook_varian") or []
+    if not (0 <= ke < len(varian)) or not naskah.get("segmen"):
+        return naskah
+    seg = [dict(s) for s in naskah["segmen"]]
+    if seg[0].get("jenis") == "hook":
+        seg[0].update(teks_layar=varian[ke]["teks_layar"], narasi=varian[ke]["narasi"],
+                      alasan=f"Hook varian {chr(65 + ke)}.")
+    return {**naskah, "segmen": seg}
 
 
 def naskah_ai(produk: dict, bahan: list[dict], gaya: str, *, utamakan: Optional[str] = None,
@@ -548,7 +623,13 @@ def run_affiliate(ctx):
     ctx.progress(0.1, stage="naskah", message="Menulis naskah")
     naskah = None
     tempel = str(p.get("naskah_tempel") or "").strip()
-    if tempel:
+    if isinstance(p.get("naskah"), dict) and p["naskah"].get("segmen"):
+        # Naskah yang sudah pernah dibuat (ganti hook, batch varian): tidak
+        # ditulis ulang oleh AI, tapi tetap diperiksa ulang.
+        naskah, catatan = bersihkan_naskah(ke_bentuk_ai(p["naskah"]), produk, ids, gaya)
+        sumber = str(p.get("sumber") or "lokal")
+        peringatan += catatan
+    elif tempel:
         try:
             naskah, catatan = bersihkan_naskah(uraikan_tempel(tempel), produk, ids, gaya)
             sumber, model = "ai", "Claude.ai"
@@ -567,6 +648,9 @@ def run_affiliate(ctx):
             peringatan.append("AI tidak menjawab; dipakai naskah dari templat.")
     if naskah is None:
         naskah = naskah_lokal(produk, ids, gaya)
+    hook_ke = int(p.get("hook_ke") or 0)
+    if hook_ke:
+        naskah = pakai_hook(naskah, hook_ke)
 
     narasi_bahan: dict[int, dict] = {}
     suara = str(p.get("suara") or "") or _suara_bawaan()
@@ -586,7 +670,8 @@ def run_affiliate(ctx):
     operasi = susun_operasi(dokumen, naskah, visual, produk, narasi_bahan=narasi_bahan, suara=suara,
                             label_ai=bool(p.get("label_ai", True)))
     return {"operasi": operasi, "naskah": naskah, "terbit": naskah["terbit"], "sumber": sumber,
-            "model": model, "peringatan": list(dict.fromkeys(peringatan))}
+            "model": model, "hook_varian": naskah.get("hook_varian") or [], "hook_ke": hook_ke,
+            "peringatan": list(dict.fromkeys(peringatan))}
 
 
 def mulai(proyek_id: str, payload: dict) -> str:

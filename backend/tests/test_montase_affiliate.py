@@ -38,7 +38,7 @@ class Produk(unittest.TestCase):
 class Klaim(unittest.TestCase):
     def test_testimoni_palsu_dan_janji_hasil_terdeteksi(self):
         for teks in ("Aku udah coba seminggu", "jerawatku hilang", "Dijamin ampuh!",
-                     "bisa menyembuhkan maag", "turun 5 kg", "I tried it"):
+                     "bisa menyembuhkan maag", "turun 5 kg", "I tried it", "Aku nyesel telat beli"):
             self.assertTrue(A.periksa_klaim(teks), teks)
         for teks in ("Bisa isi dua HP sekaligus", "Banyak pembeli suka ukurannya", "Ada lampu senter"):
             self.assertFalse(A.periksa_klaim(teks), teks)
@@ -154,6 +154,38 @@ class Operasi(unittest.TestCase):
         self.assertFalse(any(o.get("komponen") == "ko_label_ai" for o in ops))
 
 
+class VarianHook(unittest.TestCase):
+    def test_varian_lokal_dari_tiga_gaya_tanpa_ganda(self):
+        v = A.varian_lokal(PRODUK, "alasan")
+        self.assertEqual(len(v), 3)
+        self.assertIn("3 alasan", v[0]["teks_layar"])
+        self.assertEqual(len({x["teks_layar"] for x in v}), 3)
+        tanpa_target = A.produk_bersih({"nama": "Botol", "fitur": ["Tahan panas"]})
+        self.assertEqual(len(A.varian_lokal(tanpa_target, "fitur")), 2)
+
+    def test_hook_alternatif_ai_dibersihkan_dan_ditambal_lokal(self):
+        data = {"hook": {"teks_layar": "HP sering lowbat?", "narasi": "HP kamu sering lowbat?"},
+                "hook_alternatif": [
+                    {"teks_layar": "Aku nyesel telat beli", "narasi": "Aku nyesel telat beli ini."},
+                    {"teks_layar": "Seukuran kartu ATM", "narasi": "Powerbank ini cuma seukuran kartu ATM."},
+                ], "fitur": [], "terbit": {}}
+        n, _ = A.bersihkan_naskah(data, PRODUK, ["g1"])
+        layar = [v["teks_layar"] for v in n["hook_varian"]]
+        self.assertEqual(layar[:2], ["HP sering lowbat?", "Seukuran kartu ATM"])
+        self.assertEqual(len(layar), 3)                     # ditambal dari varian lokal
+        self.assertNotIn("Aku nyesel telat beli", layar)    # klaim pengalaman dibuang
+
+    def test_ganti_hook_stabil_walau_naskah_dikirim_ulang(self):
+        n = A.naskah_lokal(PRODUK, ["g1"], "fitur")
+        b = A.pakai_hook(n, 2)
+        self.assertEqual(b["segmen"][0]["teks_layar"], n["hook_varian"][2]["teks_layar"])
+        self.assertEqual(b["segmen"][1:], n["segmen"][1:])
+        ulang, _ = A.bersihkan_naskah(A.ke_bentuk_ai(b), PRODUK, ["g1"])
+        self.assertEqual([v["teks_layar"] for v in ulang["hook_varian"]],
+                         [v["teks_layar"] for v in n["hook_varian"]])
+        self.assertEqual(A.pakai_hook(ulang, 1)["segmen"][0]["teks_layar"], n["hook_varian"][1]["teks_layar"])
+
+
 class Pekerjaan(unittest.TestCase):
     def _jalankan(self, payload=None, ai=None):
         ctx = mock.Mock(cancelled=False, payload={
@@ -184,6 +216,12 @@ class Pekerjaan(unittest.TestCase):
         h = self._jalankan({"naskah_tempel": tempel})
         self.assertEqual(h["model"], "Claude.ai")
         self.assertEqual(h["naskah"]["segmen"][0]["teks_layar"], "Lowbat lagi?")
+
+    def test_naskah_lama_dan_hook_ke_tanpa_ai(self):
+        awal = self._jalankan()
+        h = self._jalankan({"naskah": awal["naskah"], "hook_ke": 1}, ai=AssertionError("tidak boleh dipanggil"))
+        self.assertEqual(h["naskah"]["segmen"][0]["teks_layar"], awal["hook_varian"][1]["teks_layar"])
+        self.assertEqual(h["hook_ke"], 1)
 
 
 if __name__ == "__main__":

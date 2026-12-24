@@ -301,6 +301,10 @@ class Affiliate(BaseModel):
     label_ai: bool = True
     pakai_ai: bool = True
     naskah_tempel: str = Field("", max_length=20000)
+    # Naskah dari hasil sebelumnya (ganti hook, batch varian); diperiksa ulang di server.
+    naskah: Optional[dict[str, Any]] = None
+    sumber: str = Field("lokal", pattern="^(lokal|ai)$")
+    hook_ke: int = Field(0, ge=0, le=2)
 
 
 @router.post("/proyek/{proyek_id}/affiliate")
