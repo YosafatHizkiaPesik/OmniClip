@@ -582,6 +582,68 @@ ASING_PORSI_KANDIDAT = 0.6
 ASING_POTONG = 0.7
 
 
+# --- Reaksi penonton -----------------------------------------------------------
+#
+# Tawa dan sorak yang didengar YAMNet di seluruh video (peristiwa_suara). Pada
+# podcast dan stand-up inilah tanda paling jujur sebuah momen lucu: transkrip
+# tidak menulis tawa, dan energi suara tidak membedakan tawa dari orang yang
+# bicara keras.
+#
+# Dihitung sebagai pencampur, bukan bobot ke-sembilan di WEIGHTS: skor lama
+# tetap 0..1 dan tidak berubah sama sekali bila video tidak didengar. Bobotnya
+# sengaja kecil. Klip yang tidak lucu tetap bisa menang lewat isinya; tawa
+# hanya memenangkan dua klip yang selebihnya seimbang.
+BOBOT_REAKSI = 0.12
+# Tawa di detik pertama klip biasanya milik lelucon SEBELUMNYA, bukan klip ini.
+REAKSI_LEWATI_AWAL = 1.5
+# Klip yang berakhir di sekitar tawa membawa punchline beserta reaksinya:
+# penonton mendengar leluconnya DAN tawanya, dan itu yang membuat klip lucu
+# terasa selesai.
+AKHIR_TAWA_SEBELUM = 4.0
+AKHIR_TAWA_SESUDAH = 1.5
+BOBOT_JENIS_REAKSI = {"tawa": 1.0, "sorak": 1.0, "teriak": 0.5}
+
+REASON_LABELS.update({
+    "reaksi_penonton": "Ada tawa atau sorak di dalamnya",
+    "akhir_tawa": "Berakhir tepat sesudah tawa",
+})
+
+
+def _waktu_reaksi(reaksi: list[dict]) -> list[tuple[float, float]]:
+    """[(t, bobot)] terurut waktu, hanya jenis yang dikenal."""
+    keluar = []
+    for r in reaksi or []:
+        try:
+            bobot = BOBOT_JENIS_REAKSI.get(str(r.get("jenis")))
+            if bobot:
+                keluar.append((float(r["t"]), bobot))
+        except (KeyError, TypeError, ValueError):
+            continue
+    keluar.sort()
+    return keluar
+
+
+def _skor_reaksi(waktu: list[tuple[float, float]], start: float,
+                 end: float) -> tuple[float, list[str]]:
+    """Skor 0..1 reaksi di dalam satu kandidat, beserta alasannya."""
+    import bisect
+    if not waktu:
+        return 0.0, []
+    kunci = [t for t, _ in waktu]
+    a = bisect.bisect_left(kunci, start + REAKSI_LEWATI_AWAL)
+    b = bisect.bisect_right(kunci, end + AKHIR_TAWA_SESUDAH)
+    di_dalam = sum(w for t, w in waktu[a:b] if t <= end)
+    akhir = any(end - AKHIR_TAWA_SEBELUM <= t <= end + AKHIR_TAWA_SESUDAH and w >= 1.0
+                for t, w in waktu[a:b])
+    nilai = min(1.0, 0.45 * di_dalam) * 0.7 + (0.3 if akhir else 0.0)
+    alasan = []
+    if di_dalam >= 1.0:
+        alasan.append("reaksi_penonton")
+    if akhir:
+        alasan.append("akhir_tawa")
+    return round(min(1.0, nilai), 4), alasan
+
+
 def _iou(a: "Candidate", b: "Candidate") -> float:
     lo = max(a.start, b.start)
     hi = min(a.end, b.end)
@@ -652,6 +714,7 @@ def generate_candidates(
     max_out: int = 10,
     dur_min: float = DURASI_MIN,
     dur_max: float = DURASI_MAKS,
+    reaksi: Optional[list[dict]] = None,
 ) -> list[Candidate]:
     """
     Menyusun kandidat klip dari transkrip, dengan panjang yang bebas.
@@ -805,6 +868,11 @@ def generate_candidates(
     if not semua:
         return []
 
+    # Tawa dan sorak di seluruh video, bila sudah didengar (peristiwa_suara.
+    # peristiwa_video). None = tidak didengar sama sekali, dan rumus skornya
+    # tetap persis seperti sebelum komponen ini ada.
+    waktu_reaksi = _waktu_reaksi(reaksi) if reaksi is not None else None
+
     # Skala salience dipatok pada persentil 95, bukan pada nilai tertinggi.
     # Satu jendela menyimpang saja cukup untuk menekan semua yang lain ke
     # bawah kalau maksimum yang dipakai.
@@ -816,6 +884,11 @@ def generate_candidates(
         if c.breakdown["salience"] > 0.97 and "topic_focus" not in c.reason_keys:
             c.reason_keys.append("topic_focus")
         c.score = sum(WEIGHTS[k] * c.breakdown[k] for k in WEIGHTS)
+        if waktu_reaksi is not None:
+            nilai_r, kunci_r = _skor_reaksi(waktu_reaksi, c.start, c.end)
+            c.breakdown["reaksi"] = nilai_r
+            c.score = c.score * (1.0 - BOBOT_REAKSI) + BOBOT_REAKSI * nilai_r
+            c.reason_keys.extend(k for k in kunci_r if k not in c.reason_keys)
         a, b = c.sentence_span
         porsi_iklan = (iklan_kumulatif[b] - iklan_kumulatif[a]) / max(1, b - a)
         if porsi_iklan > 0:

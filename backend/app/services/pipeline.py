@@ -1219,9 +1219,26 @@ def run_auto_clip(ctx: JobContext) -> dict:
         # dipakai dua kali: sebagai bahan pilihan yang lebih luas untuk Gemini,
         # dan sebagai cadangan bila model mengembalikan lebih sedikit dari yang
         # diminta.
+        # Tawa dan sorak di seluruh video ikut menentukan pilihan klip
+        # (peristiwa_suara.peristiwa_video). Gagal atau dimatikan = None, dan
+        # pemilihannya persis seperti sebelumnya.
+        reaksi = None
+        from . import peristiwa_suara
+        if peristiwa_suara.dengar_video_aktif():
+            try:
+                wav_reaksi = need_audio("analyze", 0.5)
+                _stage_progress(ctx, "analyze", 0.5,
+                                "Mendengarkan tawa dan sorak di seluruh video…")
+                reaksi = peristiwa_suara.peristiwa_video(
+                    wav_reaksi, should_cancel=lambda: ctx.cancelled) or None
+                if reaksi:
+                    log.info("Reaksi penonton: %d peristiwa di seluruh video", len(reaksi))
+            except AppError as e:
+                log.warning("Tawa seluruh video dilewati: %s", e)
+            ctx.check_cancelled()
         candidates = validate_and_snap(
             generate_candidates(sentences, words, energy, duration=duration,
-                                max_out=max_clips + 8),
+                                max_out=max_clips + 8, reaksi=reaksi),
             sentences, duration, max_duration=DURASI_MAKS,
         )
         heuristic_pool = list(candidates)

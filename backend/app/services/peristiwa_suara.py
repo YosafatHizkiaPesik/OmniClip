@@ -157,3 +157,86 @@ def peristiwa(skor: dict) -> list[dict]:
                         "kelipatan": round(float(v[puncak] / dasar), 1)})
     out.sort(key=lambda p: p["mulai"])
     return out
+
+
+# --- Seluruh video: untuk MEMILIH klip, bukan hanya menyunting yang terpilih ---
+#
+# Sampai 24 Desember 2026 tawa hanya didengar di dalam klip yang sudah dipilih
+# (sutradara, efek suara, teaser). Pemilih klip sendiri tidak pernah tahu di
+# mana penonton tertawa, padahal pada podcast dan stand-up itulah tanda paling
+# jujur sebuah momen yang lucu: transkrip tidak menulis tawa, dan energi suara
+# tidak membedakan tawa dari orang yang bicara keras.
+#
+# Audio dibaca per potongan ±60 detik dari WAV 16 kHz yang sudah disimpan
+# (services/suara.py), bukan sekaligus: satu jam audio float32 adalah 230 MB.
+# Panjang potongan kelipatan langkah YAMNet (0,48 dtk) ditambah sisa satu
+# jendela, sehingga bingkai potongan berikutnya menyambung tepat di kisi yang
+# sama dan tidak ada bingkai yang hilang di perbatasan.
+SAMPEL_LANGKAH = 7680           # 0,48 dtk pada 16 kHz
+SAMPEL_JENDELA = 15600          # 0,975 dtk, jendela satu bingkai YAMNet
+POTONGAN_LANGKAH = 126          # 126 x 0,48 = 60,48 dtk per potongan
+
+
+def skor_wav(wav_path, *, on_progress=None, should_cancel=None) -> Optional[dict]:
+    """
+    {jenis: [skor per LANGKAH]} untuk SELURUH berkas WAV 16 kHz mono 16-bit.
+
+    None bila model tidak tersedia atau berkasnya tidak terbaca. Bingkai ke-i
+    selalu mewakili detik i x LANGKAH, apa pun pembagian potongannya.
+    """
+    import wave
+
+    import numpy as np
+
+    sesi = _dapatkan_sesi()
+    if sesi is None:
+        return None
+    hasil: dict[str, list[float]] = {j: [] for j in KELAS}
+    try:
+        with wave.open(str(wav_path), "rb") as w:
+            if w.getframerate() != 16000 or w.getsampwidth() != 2 or w.getnchannels() != 1:
+                log.warning("WAV bukan 16 kHz mono 16-bit, tawa seluruh video dilewati")
+                return None
+            total = w.getnframes()
+            maju = POTONGAN_LANGKAH * SAMPEL_LANGKAH
+            ekor = SAMPEL_JENDELA - SAMPEL_LANGKAH
+            mulai = 0
+            while mulai < total:
+                if should_cancel and should_cancel():
+                    return None
+                w.setpos(mulai)
+                mentah = w.readframes(maju + ekor)
+                x = np.frombuffer(mentah, dtype="<i2").astype(np.float32) / 32768.0
+                if len(x) < SAMPEL_JENDELA:
+                    break
+                # Bingkai yang menjadi milik potongan ini saja; sisanya milik
+                # potongan berikutnya.
+                n = min(POTONGAN_LANGKAH, (len(x) - SAMPEL_JENDELA) // SAMPEL_LANGKAH + 1)
+                sk = sesi.run(["output_0"], {"waveform": x})[0][:n]
+                for j, ids in KELAS.items():
+                    hasil[j].extend(sk[:, ids].max(axis=1).tolist())
+                mulai += maju
+                if on_progress:
+                    on_progress(min(1.0, mulai / max(1, total)))
+    except Exception as e:
+        log.warning("Tawa seluruh video tidak terdengar: %s", str(e)[:200])
+        return None
+    return hasil if any(hasil.values()) else None
+
+
+def peristiwa_video(wav_path, **kw) -> list[dict]:
+    """Peristiwa tawa/sorak/teriak di seluruh video, dalam waktu SUMBER."""
+    skor = skor_wav(wav_path, **kw)
+    return peristiwa(skor) if skor else []
+
+
+NAMA_SETELAN = "analisis.dengar_tawa"
+
+
+def dengar_video_aktif() -> bool:
+    """Sakelar di Pengaturan, bawaannya NYALA. Setelan tak terbaca = nyala."""
+    try:
+        from ..repos import settings as settings_repo
+        return (settings_repo.get(NAMA_SETELAN) or "1").strip() != "0"
+    except Exception:
+        return True
