@@ -241,6 +241,54 @@ class Subtitle(unittest.TestCase):
         self.assertEqual(sum(o["durasi"] for o in musik), total)
 
 
+HALAMAN = """Beranda > Elektronik > Powerbank
+🔥 Powerbank Mini 10000mAh Fast Charging 22.5W Ultra Slim
+4.9 ★ 2,1RB Penilaian 10RB+ Terjual
+Rp129.000
+Rp89.000
+-31%
+Gratis Ongkir ke seluruh Indonesia
+Dikirim dari Jakarta Barat
+Deskripsi Produk
+✅ Bisa isi dua HP sekaligus
+✅ Ukuran seukuran kartu ATM, muat di saku
+• Ada lampu senter kecil
+- Dijamin ampuh 100% awet selamanya
+Kapasitas: 10000mAh
+Berat: 180 gram
+Chat penjual via WA 081234567890
+"""
+
+
+class BacaTeksProduk(unittest.TestCase):
+    def test_baca_lokal_dari_halaman_toko(self):
+        p = A.baca_teks_lokal(HALAMAN)
+        self.assertEqual(p["nama"], "Powerbank Mini 10000mAh Fast Charging 22.5W Ultra Slim")
+        self.assertEqual((p["harga"], p["harga_coret"]), (89000, 129000))
+        self.assertEqual(p["fitur"][:3], ["Bisa isi dua HP sekaligus", "Ukuran seukuran kartu ATM, muat di saku",
+                                          "Ada lampu senter kecil"])
+        self.assertIn("Kapasitas 10000mAh", p["fitur"])
+        teks = " ".join(p["fitur"])
+        self.assertNotIn("Dijamin", teks)                   # klaim penjual tidak dibawa
+        self.assertNotIn("0812", teks)                      # nomor kontak tidak dibawa
+        self.assertNotIn("Ongkir", teks)
+
+    def test_harga_ribuan_dan_satuan_rb(self):
+        self.assertEqual(A.harga_di_teks("Rp 45.000 atau Rp45rb, coret Rp 1,2jt"), [45000, 1200000])
+
+    def test_harga_ai_yang_tidak_tertulis_diganti(self):
+        jawab = {"nama": "Powerbank Mini 10000mAh", "harga": 79000, "harga_coret": 129000,
+                 "fitur": ["Isi dua HP sekaligus", "Dijamin awet selamanya"], "untuk_siapa": "anak kos"}
+        with mock.patch("app.services.penyedia_ai.ada_ai", return_value=True), \
+             mock.patch("app.services.penyedia_ai.tanya", return_value=(jawab, "m", {})):
+            p, sumber, catatan = A.baca_teks_produk(HALAMAN)
+        self.assertEqual(sumber, "ai")
+        self.assertEqual((p["harga"], p["harga_coret"]), (89000, 129000))
+        self.assertEqual(p["fitur"], ["Isi dua HP sekaligus"])
+        self.assertEqual(p["untuk_siapa"], "anak kos")
+        self.assertTrue(catatan)
+
+
 class Pekerjaan(unittest.TestCase):
     def _jalankan(self, payload=None, ai=None):
         ctx = mock.Mock(cancelled=False, payload={

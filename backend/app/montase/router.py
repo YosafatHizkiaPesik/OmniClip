@@ -318,6 +318,19 @@ def affiliate_proyek(proyek_id: str, b: Affiliate):
     return {"job_id": affiliate.mulai(proyek_id, b.model_dump())}
 
 
+class TeksProduk(BaseModel):
+    teks: str = Field(..., min_length=10, max_length=12000)
+    pakai_ai: bool = True
+
+
+@router.post("/affiliate/baca-produk")
+def baca_produk_affiliate(b: TeksProduk):
+    """Isian produk usulan dari teks halaman toko yang ditempel pemilik."""
+    from . import affiliate
+    produk, sumber, catatan = affiliate.baca_teks_produk(b.teks, pakai_ai=b.pakai_ai)
+    return {"produk": produk, "sumber": sumber, "catatan": catatan}
+
+
 class PermintaanAffiliate(BaseModel):
     produk: ProdukAffiliate
     bahan: list[str] = Field(default_factory=list, max_length=12)

@@ -9,13 +9,15 @@
  * judul, caption, dan tagar siap salin untuk diunggah sendiri.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ClipboardCopy, ClipboardPaste, Clapperboard, Loader2, ShoppingBag, Sparkles } from 'lucide-react';
+import {
+  ClipboardCopy, ClipboardPaste, Clapperboard, Loader2, ShoppingBag, Sparkles, Wand2,
+} from 'lucide-react';
 import { useT } from '../../../lib/i18n';
 import { formatTime } from '../../../utils/timeFormat';
 import { useJobRunner } from '../../../hooks/useJob';
 import JobProgress from '../../../components/JobProgress';
 import {
-  daftarSuara, infoVideoAi, permintaanAffiliate, promptVideoAi, simpanTokenHf,
+  bacaProdukAffiliate, daftarSuara, infoVideoAi, permintaanAffiliate, promptVideoAi, simpanTokenHf,
 } from '../api.js';
 import { DaftarUsulan } from './PanelAsisten.jsx';
 
@@ -152,6 +154,42 @@ export function KlipAi({ bahan, namaProduk, onSelesai }) {
   );
 }
 
+/**
+ * Isi otomatis: teks halaman produk yang disalin dari toko online -> isian form.
+ * Hasilnya hanya mengisi form (masih bisa diubah), tidak langsung menyusun video.
+ */
+function IsiOtomatis({ onIsi }) {
+  const t = useT();
+  const [teks, setTeks] = useState('');
+  const [sibuk, setSibuk] = useState(false);
+  const [pesan, setPesan] = useState(null);
+  const baca = async () => {
+    setSibuk(true);
+    setPesan(null);
+    try {
+      const r = await bacaProdukAffiliate(teks);
+      onIsi(r.produk);
+      setPesan([t(r.sumber === 'ai' ? 'montase.affiliate.isi_ai' : 'montase.affiliate.isi_lokal'), ...(r.catatan || [])].join(' '));
+    } catch (e) {
+      setPesan(e.message);
+    } finally {
+      setSibuk(false);
+    }
+  };
+  return (
+    <details className="montase-affiliate-isi">
+      <summary>{t('montase.affiliate.isi_judul')}</summary>
+      <textarea rows={4} maxLength={12000} value={teks} placeholder={t('montase.affiliate.isi_contoh')}
+                aria-label={t('montase.affiliate.isi_judul')} onChange={(e) => setTeks(e.target.value)} />
+      <button type="button" className="btn-secondary" onClick={baca} disabled={sibuk || teks.trim().length < 10}>
+        {sibuk ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
+        {t('montase.affiliate.isi_tombol')}
+      </button>
+      {pesan && <p className="montase-petunjuk">{pesan}</p>}
+    </details>
+  );
+}
+
 export default function PanelAffiliate({
   proyekId, bahan, fps, usulan, onUsulan, onTerima, onTolak, onSimpanDulu, onMuatUlang,
 }) {
@@ -197,6 +235,15 @@ export default function PanelAffiliate({
   }, [kerja.result]);
 
   const ubah = (kunci) => (e) => setForm((f) => ({ ...f, [kunci]: e.target.value }));
+  // Isian yang sudah diketik pemilik tidak ditimpa, kecuali yang masih kosong.
+  const isiDari = (p) => setForm((f) => ({
+    ...f,
+    nama: f.nama || p.nama || '',
+    harga: f.harga || (p.harga ? String(p.harga) : ''),
+    harga_coret: f.harga_coret || (p.harga_coret ? String(p.harga_coret) : ''),
+    fitur: f.fitur.trim() ? f.fitur : (p.fitur || []).join('\n'),
+    untuk_siapa: f.untuk_siapa || p.untuk_siapa || '',
+  }));
   const centang = (id, nyala) => {
     const baru = new Set(dipilih);
     if (nyala) baru.add(id); else baru.delete(id);
@@ -265,6 +312,7 @@ export default function PanelAffiliate({
       <section className="montase-bagian">
         <h3><span><ShoppingBag size={13} /> {t('montase.affiliate.judul')}</span></h3>
         <p className="montase-petunjuk">{t('montase.affiliate.ket')}</p>
+        <IsiOtomatis onIsi={isiDari} />
         <label className="montase-kolom">
           <span>{t('montase.affiliate.nama')}</span>
           <input value={form.nama} maxLength={80} onChange={ubah('nama')} placeholder={t('montase.affiliate.nama_contoh')} />

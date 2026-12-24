@@ -34,9 +34,13 @@ Bentuk produk.json (jalur berkas relatif terhadap letak JSON-nya):
          "fitur": ["Bisa isi dua HP sekaligus", "Seukuran kartu ATM"],
          "untuk_siapa": "sering lupa ngecas HP", "platform": "tiktok", "gaya": "masalah",
          "foto": ["foto/powerbank-depan.jpg"], "klip": ["klip/persona-pegang.mp4"],
-         "klip_ai": {"gerak": "putar", "detik": 4}}
+         "klip_ai": {"gerak": "putar", "detik": 4}},
+        {"teks_halaman": "teks/botol.txt", "foto": ["foto/botol.jpg"]}
       ]
     }
+
+`teks_halaman`: teks yang disalin dari halaman produk toko; nama, harga, dan
+fitur yang tidak diisi di JSON diambil dari situ.
 
 Yang TIDAK dilakukan: mengunggah atau memposting. Judul, caption, dan tagar
 ditulis ke berkas .txt di folder keluaran untuk diunggah sendiri.
@@ -130,9 +134,12 @@ def slug(teks: str) -> str:
 
 def periksa_produk(p: dict, folder: Path, musik_umum: str = "") -> list[str]:
     salah = []
-    if not str(p.get("nama") or "").strip():
+    halaman = p.get("teks_halaman")
+    if halaman and not (folder / halaman).is_file():
+        salah.append(f"berkas tidak ada: {halaman}")
+    if not str(p.get("nama") or "").strip() and not halaman:
         salah.append("nama kosong")
-    if not [f for f in p.get("fitur") or [] if str(f).strip()]:
+    if not [f for f in p.get("fitur") or [] if str(f).strip()] and not halaman:
         salah.append("fitur kosong")
     berkas = [*(p.get("foto") or []), *(p.get("klip") or [])]
     if not berkas:
@@ -168,9 +175,25 @@ def tulis_terbit(folder: Path, nama: str, terbit: dict, berkas: str | None, peri
     (folder / f"{nama}.txt").write_text("\n".join(baris) + "\n", encoding="utf-8")
 
 
+def lengkapi_dari_halaman(k: Klien, p: dict, folder: Path) -> dict:
+    """Isian yang kosong diambil dari teks halaman toko; yang ditulis di JSON menang."""
+    if not p.get("teks_halaman"):
+        return p
+    r = k.post("/montase/affiliate/baca-produk", {"teks": (folder / p["teks_halaman"]).read_text(encoding="utf-8")})
+    hasil = dict(p)
+    for kunci, nilai in (r.get("produk") or {}).items():
+        if hasil.get(kunci) in (None, "", []):
+            hasil[kunci] = nilai
+    print(f"    data dari halaman ({r.get('sumber')}): {hasil.get('nama')}, {len(hasil.get('fitur') or [])} fitur")
+    if not hasil.get("nama") or not hasil.get("fitur"):
+        raise Gagal("Nama atau fitur tidak terbaca dari teks halamannya; isi langsung di JSON.")
+    return hasil
+
+
 def buat_produk(k: Klien, p: dict, folder: Path, setelan: dict, keluaran: Path, render: bool) -> list[dict]:
+    print(f"\n== {p.get('nama') or p.get('teks_halaman')}")
+    p = lengkapi_dari_halaman(k, p, folder)
     nama = str(p["nama"]).strip()
-    print(f"\n== {nama}")
     foto = [k.unggah("/montase/bahan/impor", folder / f)["id"] for f in p.get("foto") or []]
     klip = [k.unggah("/montase/bahan/impor", folder / f)["id"] for f in p.get("klip") or []]
     print(f"    bahan: {len(foto)} foto, {len(klip)} klip")

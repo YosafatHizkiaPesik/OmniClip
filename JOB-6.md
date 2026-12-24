@@ -81,6 +81,17 @@ Butuh repo (bukan aplikasi exe) karena memakai `frontend/src` dan Node.
   `unggah.label_sintetis` menyalakan label konten sintetis YouTube untuk itu,
   sama seperti suara TTS.
 
+## Isi otomatis dari halaman toko (24 Des 2026)
+
+"Isi otomatis dari halaman toko" di tab Affiliate dan `"teks_halaman"` di
+produk.json: teks yang disalin dari halaman produk Shopee/TikTok Shop menjadi
+nama, harga, harga coret, fitur, dan target pembeli (`baca_teks_produk`).
+AI dipakai bila ada, tetapi harganya harus tertulis di teks; tanpa AI dibaca
+lokal (poin daftar dan baris "Kunci: nilai", harga termurah dan termahal).
+Baris jualan (terjual, ongkir, kontak, remah halaman) dan klaim penjual
+("dijamin", "100%", "terbaik") tidak dibawa. Hanya mengisi form; isian yang
+sudah diketik tidak ditimpa.
+
 ## Pagar yang sengaja dipasang
 
 - Kalimat testimoni palsu ("aku sudah coba", "jerawatku hilang") dan janji
@@ -102,6 +113,7 @@ Butuh repo (bukan aplikasi exe) karena memakai `frontend/src` dan Node.
 | Variasi hook A/B (backend + panel) | ✅ teruji (24 Des 2026) |
 | Pabrik dari kode | ✅ uji nyata di server lokal tanpa render: 2 produk -> 5 proyek (3 + 2 varian), caption .txt dan ringkasan.json; produk.json yang salah ditolak sebelum apa pun dibuat |
 | Musik latar, subtitle narasi, tanda visual AI | ✅ teruji; batch nyata: musik 8 detik diulang tiga kali menutup video, dipangkas di ujung |
+| Isi otomatis dari halaman toko | ✅ teruji; batch nyata dari teks halaman botol: nama, harga Rp49.000 coret Rp75.000, 4 fitur, klaim "Dijamin original" tidak terbawa |
 | Render contoh video | ⛔ Chrome Headless Shell tidak bisa diunduh di lingkungan pengembangan (host diblokir); render perlu diuji di komputer pemilik. Suara Microsoft juga tidak terjangkau di sana. |
 
 ## Uji pemilik (di laptop, dari cabang `pabrik-affiliate`)
@@ -126,6 +138,8 @@ Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
   saat narasi, subtitle muncul mengikuti narasi.
 - **A9** Ekspor video yang memakai klip AI, lalu unggah ke YouTube (privat):
   label "konten diubah atau sintetis" menyala.
+- **A10** Salin teks halaman produk sungguhan dari Shopee atau TikTok Shop, tempel
+  di "Isi otomatis", periksa nama, harga, dan fitur yang terisi.
 - **A7** `python3 tools/pabrik_affiliate.py tools/contoh_produk_affiliate.json`
   dengan foto sendiri: MP4 per varian di Klip jadi, caption di hasil-affiliate.
 
@@ -140,6 +154,5 @@ Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
 ## Berikutnya
 
 - Jalankan `npm test`, `npm run lint`, `npm run build`, dan render satu contoh.
-- Ide lanjutan: impor data produk dari teks yang ditempel dari halaman toko;
-  lencana "visual AI" di daftar Klip jadi; waktu kata subtitle dari suara Edge
+- Ide lanjutan: lencana "visual AI" di daftar Klip jadi; waktu kata subtitle dari suara Edge
   (edge-tts memberi batas kata) supaya lebih pas daripada perkiraan.
