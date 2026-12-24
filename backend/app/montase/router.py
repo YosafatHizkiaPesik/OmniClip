@@ -308,6 +308,7 @@ class Affiliate(BaseModel):
     musik: str = Field("", max_length=40)       # id bahan audio dari Bahan saya
     subtitle: bool = False
     gaya_visual: Optional[dict[str, Any]] = None   # warna toko; tidak sah -> bawaan
+    logo: str = Field("", max_length=40)        # id bahan gambar logo toko
 
 
 @router.post("/proyek/{proyek_id}/affiliate")
@@ -327,6 +328,7 @@ class GayaToko(BaseModel):
     warna_teks: str = Field("#FFFFFF", pattern="^#[0-9A-Fa-f]{6}$")
     ajakan: str = Field("", max_length=60)
     platform: str = Field("", pattern="^(|tiktok|shopee|lainnya)$")
+    logo: str = Field("", max_length=40)
 
 
 @router.get("/affiliate/gaya")
@@ -348,6 +350,42 @@ def simpan_gaya_toko(b: GayaToko):
 def hapus_gaya_toko(nama: str):
     from . import affiliate
     return {"gaya": affiliate.hapus_gaya(profil.kini(), nama)}
+
+
+class UjiAb(BaseModel):
+    proyek_id: str = Field(..., min_length=1, max_length=40)
+    produk: str = Field("", max_length=80)
+    varian: str = Field("", max_length=2)
+    hook: str = Field("", max_length=80)
+    platform: str = Field("", max_length=10)
+    tanggal_unggah: Optional[str] = Field(None, max_length=10)
+    tayangan: Optional[int] = Field(None, ge=0, le=10_000_000_000)
+    catatan: Optional[str] = Field(None, max_length=200)
+
+
+@router.get("/affiliate/uji")
+def daftar_uji_ab():
+    """Catatan uji A/B per video varian; tayangan diisi tangan oleh pemilik."""
+    from . import affiliate
+    daftar = affiliate.daftar_uji(profil.kini())
+    return {"uji": daftar, "ringkasan": affiliate.ringkas_uji(daftar)}
+
+
+@router.post("/affiliate/uji")
+def catat_uji_ab(b: UjiAb):
+    from . import affiliate
+    try:
+        daftar = affiliate.catat_uji(profil.kini(), b.model_dump())
+    except affiliate.GagalAffiliate as e:
+        raise InvalidInput(str(e)) from e
+    return {"uji": daftar, "ringkasan": affiliate.ringkas_uji(daftar)}
+
+
+@router.delete("/affiliate/uji/{proyek_id}")
+def hapus_uji_ab(proyek_id: str):
+    from . import affiliate
+    daftar = affiliate.hapus_uji(profil.kini(), proyek_id)
+    return {"uji": daftar, "ringkasan": affiliate.ringkas_uji(daftar)}
 
 
 class TeksProduk(BaseModel):

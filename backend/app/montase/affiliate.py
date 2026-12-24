@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from typing import Optional
 
 from ..repos import montase as repo
@@ -823,7 +824,8 @@ def simpan_gaya(pid: int, g: dict) -> list[dict]:
         raise GagalAffiliate("Beri nama gayanya, misalnya nama toko.")
     baru = {"nama": nama, **gaya_dari_payload(g),
             "ajakan": _hapus_titik(_rapi(g.get("ajakan"), 60)),
-            "platform": g.get("platform") if g.get("platform") in PLATFORM else ""}
+            "platform": g.get("platform") if g.get("platform") in PLATFORM else "",
+            "logo": str(g.get("logo") or "")[:40]}
     daftar = [x for x in daftar_gaya(pid) if x["nama"].lower() != nama.lower()]
     daftar = ([baru] + daftar)[:BATAS_GAYA]
     settings_repo.set_value(_kunci_gaya(pid), json.dumps(daftar, ensure_ascii=False))
@@ -837,11 +839,107 @@ def hapus_gaya(pid: int, nama: str) -> list[dict]:
     return daftar
 
 
+LOGO_LEBAR = 0.16       # lebar logo terhadap lebar kanvas
+LOGO_TEPI = 0.04        # jarak dari tepi kanan
+LOGO_ATAS = 0.08        # jarak dari tepi atas (di bawah bilah status aplikasi)
+
+
+def ubah_logo(kanvas: dict, logo: dict) -> dict:
+    """
+    Letak logo di pojok kanan atas, dalam satuan `item.ubah` Montase: kotak
+    dasar gambar "muat" ada di tengah kanvas (komposisi/kotak.js), lalu
+    digeser (x, y) dan diskalakan dari pusatnya. Label AI ada di kiri atas,
+    jadi keduanya tidak bertumpuk.
+    """
+    W, H = kanvas["lebar"], kanvas["tinggi"]
+    w, h = float(logo.get("lebar") or 1), float(logo.get("tinggi") or 1)
+    s0 = min(W / w, H / h)
+    bw, bh = w * s0, h * s0
+    skala = LOGO_LEBAR * W / bw
+    fw, fh = bw * skala, bh * skala
+    return {"x": round(W / 2 - fw / 2 - LOGO_TEPI * W), "y": round(-(H / 2 - fh / 2 - LOGO_ATAS * H)),
+            "skala": round(skala, 4), "putar": 0, "opasitas": 0.92}
+
+
+# --- catatan uji A/B -----------------------------------------------------------------
+#
+# Satu baris per video varian: produk, huruf varian, hook, platform, lalu yang
+# diisi pemilik sendiri sesudah diunggah (tanggal, tayangan, catatan). Tayangan
+# TIDAK diambil dari akun TikTok/Shopee pemiliknya: diketik tangan.
+
+BATAS_UJI = 500
+KOLOM_UJI_TANGAN = ("tanggal_unggah", "tayangan", "catatan")
+
+
+def _kunci_uji(pid: int) -> str:
+    return f"affiliate.uji.{pid}"
+
+
+def daftar_uji(pid: int) -> list[dict]:
+    from ..repos import settings as settings_repo
+    try:
+        data = json.loads(settings_repo.get(_kunci_uji(pid), "") or "[]")
+    except ValueError:
+        return []
+    return [u for u in data if isinstance(u, dict) and u.get("proyek_id")]
+
+
+def _simpan_daftar_uji(pid: int, daftar: list[dict]) -> None:
+    from ..repos import settings as settings_repo
+    settings_repo.set_value(_kunci_uji(pid), json.dumps(daftar[:BATAS_UJI], ensure_ascii=False))
+
+
+def catat_uji(pid: int, u: dict) -> list[dict]:
+    """Tambah atau perbarui (menurut proyek) satu baris; kolom kosong tidak menimpa isi lama."""
+    proyek_id = _rapi(u.get("proyek_id"), 40)
+    if not proyek_id:
+        raise GagalAffiliate("Proyeknya tidak diketahui.")
+    daftar = daftar_uji(pid)
+    lama = next((x for x in daftar if x["proyek_id"] == proyek_id), {})
+    baru = dict(lama) or {"proyek_id": proyek_id, "dibuat": round(time.time())}
+    for k, maks in (("produk", 80), ("varian", 2), ("hook", 80), ("platform", 10)):
+        if u.get(k):
+            baru[k] = _rapi(u[k], maks)
+    if u.get("tanggal_unggah") is not None:
+        tgl = _rapi(u["tanggal_unggah"], 10)
+        baru["tanggal_unggah"] = tgl if re.fullmatch(r"\d{4}-\d{2}-\d{2}", tgl) else ""
+    if u.get("tayangan") is not None:
+        try:
+            baru["tayangan"] = max(0, int(u["tayangan"]))
+        except (TypeError, ValueError):
+            pass
+    if u.get("catatan") is not None:
+        baru["catatan"] = _rapi(u["catatan"], 200)
+    daftar = [baru] + [x for x in daftar if x["proyek_id"] != proyek_id]
+    _simpan_daftar_uji(pid, daftar)
+    return daftar
+
+
+def hapus_uji(pid: int, proyek_id: str) -> list[dict]:
+    daftar = [x for x in daftar_uji(pid) if x["proyek_id"] != proyek_id]
+    _simpan_daftar_uji(pid, daftar)
+    return daftar
+
+
+def ringkas_uji(daftar: list[dict]) -> list[dict]:
+    """Per produk: varian dengan tayangan terbanyak, hanya dari baris yang sudah diisi."""
+    per: dict[str, list[dict]] = {}
+    for u in daftar:
+        per.setdefault(u.get("produk") or "?", []).append(u)
+    hasil = []
+    for produk, baris in per.items():
+        terisi = [b for b in baris if b.get("tayangan")]
+        juara = max(terisi, key=lambda b: b["tayangan"], default=None)
+        hasil.append({"produk": produk, "varian": len(baris), "terisi": len(terisi),
+                      "juara": {k: juara.get(k) for k in ("varian", "hook", "tayangan")} if juara else None})
+    return hasil
+
+
 def susun_operasi(dokumen: dict, naskah: dict, visual: list[dict], produk: dict, *,
                   narasi_bahan: Optional[dict[int, dict]] = None, suara: str = "",
                   label_ai: bool = True, musik: Optional[dict] = None,
                   subtitle: bool = False, batas_kata: Optional[dict[int, list[dict]]] = None,
-                  gaya_visual: Optional[dict] = None) -> list[dict]:
+                  gaya_visual: Optional[dict] = None, logo: Optional[dict] = None) -> list[dict]:
     fps = dokumen["kanvas"]["fps"]
     narasi_bahan = narasi_bahan or {}
     gv = gaya_visual or dict(GAYA_BAWAAN)
@@ -906,6 +1004,11 @@ def susun_operasi(dokumen: dict, naskah: dict, visual: list[dict], produk: dict,
         if potongan:
             op(jenis="subtitle", kelompok="Subtitle", label=f"Subtitle ({len(potongan)} potongan)",
                alasan="Subtitle dari teks narasi; banyak orang menonton tanpa suara.", potongan=potongan)
+    if logo and t > t0:
+        info = {x: logo.get(x) for x in ("jenis", "nama", "durasi", "lebar", "tinggi", "fps", "ada_suara")}
+        op(jenis="logo", kelompok="Logo", label=f"Logo: {logo.get('nama') or logo['id']}",
+           alasan="Logo toko dari gaya visual, di pojok kanan atas sepanjang video.",
+           bahan=logo["id"], bahan_info=info, mulai=t0, durasi=t - t0, ubah=ubah_logo(dokumen["kanvas"], logo))
     if label_ai and t > t0:
         op(jenis="animasi", kelompok="Label AI", label="Label konten AI",
            alasan="Konten dengan persona atau suara AI wajib diberi label di TikTok dan platform lain.",
@@ -1011,10 +1114,17 @@ def run_affiliate(ctx):
     if p.get("subtitle") and not narasi_bahan:
         peringatan.append("Subtitle dibuat dari narasi, jadi tidak ada karena narasinya tidak terbentuk.")
     batas_kata = {k: baca_batas_kata(pid, n) for k, n in narasi_bahan.items()} if p.get("subtitle") else {}
+    logo = None
+    id_logo = str(p.get("logo") or (p.get("gaya_visual") or {}).get("logo") or "")
+    if id_logo:
+        logo = repo.ambil_bahan(pid, id_logo)
+        if logo is None or logo.get("jenis") != "gambar":
+            peringatan.append("Logo toko tidak ditemukan di Bahan saya atau bukan gambar; dilewati.")
+            logo = None
     operasi = susun_operasi(dokumen, naskah, visual, produk, narasi_bahan=narasi_bahan, suara=suara,
                             label_ai=bool(p.get("label_ai", True)), musik=musik,
                             subtitle=bool(p.get("subtitle")), batas_kata=batas_kata,
-                            gaya_visual=gaya_dari_payload(p.get("gaya_visual")))
+                            gaya_visual=gaya_dari_payload(p.get("gaya_visual")), logo=logo)
     return {"operasi": operasi, "naskah": naskah, "terbit": naskah["terbit"], "sumber": sumber,
             "model": model, "hook_varian": naskah.get("hook_varian") or [], "hook_ke": hook_ke,
             "peringatan": list(dict.fromkeys(peringatan))}

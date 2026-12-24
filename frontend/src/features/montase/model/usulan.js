@@ -14,13 +14,14 @@
  *   potong   {item, dari, sampai}          buang rentang (jeda, kata isian)
  *   ubah     {item, ubah?, keyframe?}      bingkai ulang (posisi, skala)
  *   subtitle {potongan}                    lajur subtitle dari potongan {mulai, durasi, teks, kata}
+ *   logo     {bahan, bahan_info, mulai, durasi, ubah}   gambar di lajur video BARU di atas isi (logo toko)
  * Semua operasi punya {id, kelompok, label, alasan}.
  */
 import {
   cariItem, durasiIsi, tambahBahan, tambahMotion, tambahTeks, ubahItem,
 } from './dokumen.js';
 import {
-  belah, hapusBeriak, pasangSubtitle, taruhSuara,
+  belah, hapusBeriak, pasangSubtitle, tambahLajur, taruhSuara,
 } from './suntingan.js';
 
 // Sifat audio yang boleh dibawa operasi (musik latar video affiliate).
@@ -70,6 +71,14 @@ function jalankanSatu(d, op) {
         { mulai: op.mulai, narasi: op.narasi ?? null });
       const tambahan = Object.fromEntries(SIFAT_AUDIO.filter((k) => op[k] !== undefined).map((k) => [k, op[k]]));
       return { dokumen: tandaiAi(h.dokumen, h.itemId, op, tambahan), itemId: h.itemId };
+    }
+    case 'logo': {
+      // Lajur sendiri, supaya logo menumpang di atas foto/klip produk dan tidak
+      // ikut tergeser atau terpotong bersama lajur video utama.
+      const l = tambahLajur(d, 'video');
+      const h = tambahBahan(l.dokumen, { ...op.bahan_info, id: op.bahan, jenis: 'gambar' },
+        { mulai: op.mulai, lajurId: l.lajurId });
+      return { dokumen: tandaiAi(h.dokumen, h.itemId, op, { durasi: op.durasi, ubah: op.ubah }), itemId: h.itemId };
     }
     case 'subtitle': {
       if (!op.potongan?.length) return { dokumen: d, itemId: null };

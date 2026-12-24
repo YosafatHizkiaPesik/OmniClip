@@ -31,6 +31,7 @@ Bentuk produk.json (jalur berkas relatif terhadap letak JSON-nya):
       "musik": "musik/santai.mp3",      # musik latar, diredam saat narasi (boleh per produk)
       "toko": "Toko Ceria",             # gaya visual tersimpan di tab Affiliate (boleh per produk),
                                         # atau "gaya_visual": {"warna_harga": "#FF3355", ...}
+      "logo": "logo/toko.png",          # logo di pojok kanan atas (boleh per produk; menimpa logo gaya toko)
       "produk": [
         {"nama": "Powerbank Mini 10000mAh", "harga": 89000, "harga_coret": 129000,
          "fitur": ["Bisa isi dua HP sekaligus", "Seukuran kartu ATM"],
@@ -147,7 +148,8 @@ def periksa_produk(p: dict, folder: Path, musik_umum: str = "") -> list[str]:
     if not berkas:
         salah.append("tidak ada foto atau klip")
     musik = p.get("musik") or musik_umum
-    for b in berkas + ([musik] if musik else []):
+    tambahan = [x for x in (musik, p.get("logo")) if x]
+    for b in berkas + tambahan:
         if not (folder / b).is_file():
             salah.append(f"berkas tidak ada: {b}")
     return salah
@@ -221,6 +223,8 @@ def buat_produk(k: Klien, p: dict, folder: Path, setelan: dict, keluaran: Path, 
             klip.insert(0, k.tunggu(j["job_id"], "klip AI", 1200)["bahan"]["id"])
         except Gagal as e:
             print(f"    klip AI dilewati: {e}")
+    logo_jalur = p.get("logo") or setelan.get("logo")
+    logo = k.unggah("/montase/bahan/impor", folder / logo_jalur)["id"] if logo_jalur else ""
     musik_jalur = p.get("musik") or setelan.get("musik")
     musik = k.unggah("/montase/bahan/impor", folder / musik_jalur)["id"] if musik_jalur else ""
     bahan = [*foto[:1], *klip, *foto[1:]]          # foto utama dulu (hook), lalu klip, lalu foto lain
@@ -230,7 +234,7 @@ def buat_produk(k: Klien, p: dict, folder: Path, setelan: dict, keluaran: Path, 
              "narasi": setelan.get("narasi", True), "suara": setelan.get("suara", ""),
              "label_ai": setelan.get("label_ai", True), "pakai_ai": setelan.get("pakai_ai", True),
              "musik": musik, "subtitle": bool(setelan.get("subtitle", True)),
-             "gaya_visual": gaya_visual(k, p, setelan)}
+             "gaya_visual": gaya_visual(k, p, setelan), **({"logo": logo} if logo else {})}
     n_varian = max(1, min(3, int(setelan.get("varian_hook") or 1)))
     hasil_semua, naskah, sumber = [], None, "lokal"
     for ke in range(n_varian):
@@ -257,6 +261,9 @@ def buat_produk(k: Klien, p: dict, folder: Path, setelan: dict, keluaran: Path, 
             berkas = k.tunggu(j["job_id"], f"render {huruf}", 3600).get("berkas")
             print(f"    video {huruf}: {berkas}")
         tulis_terbit(keluaran, f"{slug(nama)}-{huruf}", hasil["terbit"], berkas, hasil.get("peringatan") or [])
+        # Catatan uji A/B: tayangan diisi pemilik di tab Affiliate sesudah diunggah.
+        k.post("/montase/affiliate/uji", {"proyek_id": str(proyek["id"]), "produk": nama[:80], "varian": huruf,
+                                          "hook": (hook or "")[:80], "platform": produk.get("platform") or ""})
         hasil_semua.append({"produk": nama, "varian": huruf, "hook": hook, "proyek": proyek["id"],
                             "berkas": berkas, "peringatan": hasil.get("peringatan") or []})
     return hasil_semua

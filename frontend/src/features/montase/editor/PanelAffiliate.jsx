@@ -17,7 +17,8 @@ import { formatTime } from '../../../utils/timeFormat';
 import { useJobRunner } from '../../../hooks/useJob';
 import JobProgress from '../../../components/JobProgress';
 import {
-  bacaProdukAffiliate, daftarGayaToko, daftarSuara, hapusGayaToko, infoVideoAi, simpanGayaToko, permintaanAffiliate, promptVideoAi, simpanTokenHf,
+  bacaProdukAffiliate, catatUjiAb, daftarGayaToko, daftarSuara, daftarUjiAb, hapusGayaToko, hapusUjiAb,
+  infoVideoAi, simpanGayaToko, permintaanAffiliate, promptVideoAi, simpanTokenHf,
 } from '../api.js';
 import { DaftarUsulan } from './PanelAsisten.jsx';
 
@@ -196,7 +197,7 @@ const WARNA_GAYA = ['warna_harga', 'warna_ajakan', 'warna_sorot', 'warna_teks'];
  * Gaya visual per toko: warna kartu harga, tombol ajakan, sorot hook, dan teks
  * disimpan dengan nama toko lalu dipilih lagi, supaya video satu toko seragam.
  */
-function GayaToko({ gaya, onGaya, onPilih }) {
+function GayaToko({ gaya, onGaya, onPilih, foto }) {
   const t = useT();
   const [daftar, setDaftar] = useState([]);
   const [nama, setNama] = useState('');
@@ -212,7 +213,7 @@ function GayaToko({ gaya, onGaya, onPilih }) {
     const g = daftar.find((x) => x.nama === n);
     if (!g) return;
     setNama(g.nama);
-    onGaya(Object.fromEntries(WARNA_GAYA.map((k) => [k, g[k]])));
+    onGaya({ ...Object.fromEntries(WARNA_GAYA.map((k) => [k, g[k]])), logo: g.logo || '' });
     onPilih?.(g);
   };
   const simpan = async () => {
@@ -249,6 +250,13 @@ function GayaToko({ gaya, onGaya, onPilih }) {
           </label>
         ))}
       </div>
+      <label className="montase-kolom">
+        <span>{t('montase.affiliate.logo')}</span>
+        <select value={gaya.logo || ''} onChange={(e) => onGaya({ ...gaya, logo: e.target.value })}>
+          <option value="">{t('montase.affiliate.logo_tanpa')}</option>
+          {foto.map((b) => <option key={b.id} value={b.id}>{b.nama}</option>)}
+        </select>
+      </label>
       <div className="montase-baris-tombol">
         <label className="montase-kolom">
           <span>{t('montase.affiliate.gaya_nama')}</span>
@@ -262,6 +270,46 @@ function GayaToko({ gaya, onGaya, onPilih }) {
         )}
       </div>
       {pesan && <p className="montase-petunjuk">{pesan}</p>}
+    </details>
+  );
+}
+
+/**
+ * Catatan uji A/B: satu baris per video varian. Tanggal unggah dan tayangan
+ * diketik sendiri dari aplikasinya; OmniClip tidak membaca akun TikTok/Shopee.
+ */
+function CatatanUji() {
+  const t = useT();
+  const [data, setData] = useState({ uji: [], ringkasan: [] });
+  useEffect(() => { daftarUjiAb().then(setData).catch(() => {}); }, []);
+  const ubah = (proyekId, kolom, nilai) => catatUjiAb({ proyek_id: proyekId, [kolom]: nilai }).then(setData).catch(() => {});
+  if (!data.uji.length) return null;
+  return (
+    <details className="montase-affiliate-uji">
+      <summary>{t('montase.affiliate.uji_judul', { n: data.uji.length })}</summary>
+      {data.ringkasan.filter((r) => r.juara).map((r) => (
+        <p key={r.produk} className="montase-petunjuk">
+          {t('montase.affiliate.uji_juara', { produk: r.produk, varian: r.juara.varian, n: r.juara.tayangan.toLocaleString() })}
+        </p>
+      ))}
+      <ul className="montase-asisten-klip">
+        {data.uji.map((u) => (
+          <li key={u.proyek_id}>
+            <span title={u.hook}><b>{u.produk} {u.varian}</b> {u.hook}</span>
+            <div className="montase-baris-tombol">
+              <input type="date" defaultValue={u.tanggal_unggah || ''} aria-label={t('montase.affiliate.uji_tanggal')}
+                     onBlur={(e) => ubah(u.proyek_id, 'tanggal_unggah', e.target.value)} />
+              <input type="number" min={0} defaultValue={u.tayangan ?? ''} className="montase-angka-kecil"
+                     placeholder={t('montase.affiliate.uji_tayangan')} aria-label={t('montase.affiliate.uji_tayangan')}
+                     onBlur={(e) => e.target.value !== '' && ubah(u.proyek_id, 'tayangan', Number(e.target.value))} />
+              <button type="button" className="btn-secondary"
+                      onClick={() => hapusUjiAb(u.proyek_id).then(setData).catch(() => {})}>
+                {t('montase.affiliate.gaya_hapus')}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
     </details>
   );
 }
@@ -285,6 +333,7 @@ export default function PanelAffiliate({
   const [tersalin, setTersalin] = useState(false);
   const [terbit, setTerbit] = useState(null);
   const [hasil, setHasil] = useState(null);
+  const [catatanKe, setCatatanKe] = useState(0);
   const [galat, setGalat] = useState(null);
   const kerja = useJobRunner();
 
@@ -381,6 +430,17 @@ export default function PanelAffiliate({
           </section>
         )}
         <KartuTerbit terbit={terbit} />
+        {hasil?.naskah && (
+          <section className="montase-bagian">
+            <button type="button" className="btn-secondary" onClick={() => catatUjiAb({
+              proyek_id: String(proyekId), produk: produk.nama.slice(0, 80), varian: String.fromCharCode(65 + (hasil.hook_ke || 0)),
+              hook: (hasil.naskah.segmen?.[0]?.teks_layar || '').slice(0, 80), platform: produk.platform,
+            }).then(() => setCatatanKe((n) => n + 1)).catch((e) => setGalat(e.message))}>
+              {t('montase.affiliate.uji_catat')}
+            </button>
+            <p className="montase-petunjuk">{t('montase.affiliate.uji_catat_ket')}</p>
+          </section>
+        )}
       </div>
     );
   }
@@ -391,7 +451,7 @@ export default function PanelAffiliate({
         <h3><span><ShoppingBag size={13} /> {t('montase.affiliate.judul')}</span></h3>
         <p className="montase-petunjuk">{t('montase.affiliate.ket')}</p>
         <IsiOtomatis onIsi={isiDari} />
-        <GayaToko gaya={gayaVisual} onGaya={setGayaVisual}
+        <GayaToko gaya={gayaVisual} onGaya={setGayaVisual} foto={visual.filter((b) => b.jenis === 'gambar')}
                   onPilih={(g) => setForm((f) => ({
                     ...f, ajakan: f.ajakan || g.ajakan || '', platform: g.platform || f.platform,
                   }))} />
@@ -515,6 +575,7 @@ export default function PanelAffiliate({
         </button>
         {(kerja.job || kerja.error) && <JobProgress job={kerja.job} error={kerja.error} onCancel={kerja.cancel} compact />}
       </section>
+      <CatatanUji key={catatanKe} />
     </div>
   );
 }

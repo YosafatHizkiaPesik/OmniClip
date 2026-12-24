@@ -108,6 +108,22 @@ sudah diketik tidak ditimpa.
   banyak 30). Di panel: "Gaya visual toko"; di batch: `"toko": "<nama>"` atau
   `"gaya_visual": {...}`. Warna yang tidak sah diganti bawaan.
 
+## Logo toko dan catatan uji A/B (24 Des 2026)
+
+- **Logo toko**: gambar dari Bahan saya dipilih di "Gaya visual toko" dan
+  ikut tersimpan bersama gayanya. Susun menambah lajur video sendiri berisi
+  logo di pojok kanan atas (lebar 16% kanvas, tepi 4%, 8% dari atas supaya
+  tidak tertutup ikon aplikasi, opasitas 0,92), sepanjang video. Di batch:
+  `"logo": "logo/toko.png"` per produk atau di setelan umum. Bahan yang bukan
+  gambar dilewati dengan peringatan.
+- **Catatan uji A/B**: satu baris per proyek varian (produk, huruf varian,
+  hook, platform), disimpan di setelan `affiliate.uji.<profil>` (paling banyak
+  500). Tanggal unggah dan jumlah tayangan **diketik sendiri** oleh pemilik;
+  OmniClip tidak membaca akun TikTok atau Shopee. Ringkasan menunjuk varian
+  dengan tayangan terbanyak per produk, hanya dari baris yang sudah diisi. Di
+  panel: tombol "Catat untuk uji A/B" sesudah susun, dan daftar lipat
+  "Catatan uji A/B". Batch mencatat setiap varian yang dibuatnya.
+
 ## Pagar yang sengaja dipasang
 
 - Kalimat testimoni palsu ("aku sudah coba", "jerawatku hilang") dan janji
@@ -131,6 +147,7 @@ sudah diketik tidak ditimpa.
 | Musik latar, subtitle narasi, tanda visual AI | ✅ teruji; batch nyata: musik 8 detik diulang tiga kali menutup video, dipangkas di ujung |
 | Isi otomatis dari halaman toko | ✅ teruji; batch nyata dari teks halaman botol: nama, harga Rp49.000 coret Rp75.000, 4 fitur, klaim "Dijamin original" tidak terbawa |
 | Waktu subtitle dari suara, lencana AI, gaya toko | ✅ teruji; batch nyata dengan gaya "Toko Ceria": warna harga, ajakan, dan sorot hook terpakai di animasi |
+| Logo toko, catatan uji A/B | ✅ teruji (38 tes affiliate, 137 tes frontend); batch nyata: 2 varian dengan lajur logo di pojok kanan atas, keduanya tercatat, tayangan yang diisi menunjuk varian B sebagai juara |
 | Render contoh video | ⛔ Chrome Headless Shell tidak bisa diunduh di lingkungan pengembangan (host diblokir); render perlu diuji di komputer pemilik. Suara Microsoft juga tidak terjangkau di sana. |
 
 ## Uji pemilik (di laptop, dari cabang `pabrik-affiliate`)
@@ -160,6 +177,11 @@ Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
 - **A11** Simpan gaya toko dengan warna sendiri, susun lagi: kartu harga,
   tombol ajakan, dan sorot hook memakai warnanya. Di Klip jadi, video yang
   memakai klip AI berlencana "Visual AI".
+- **A12** Pilih logo toko di "Gaya visual toko", simpan, susun: logo kecil
+  di pojok kanan atas sepanjang video, tidak tertutup ikon TikTok.
+- **A13** Sesudah susun, tekan "Catat untuk uji A/B". Gandakan proyek, pakai
+  varian B, catat lagi. Isi tanggal dan tayangan di "Catatan uji A/B": varian
+  dengan tayangan terbanyak disebut sebagai juara.
 - **A7** `python3 tools/pabrik_affiliate.py tools/contoh_produk_affiliate.json`
   dengan foto sendiri: MP4 per varian di Klip jadi, caption di hasil-affiliate.
 
@@ -169,10 +191,10 @@ Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
 - `claude/ecstatic-davinci-scqbbm` (JOB-5, PR #13): dua bentrok kecil. `CLAUDE.md`
   (dua baris peta dokumen, pakai keduanya) dan `model/usulan.js` kasus `klip`:
   di sana ada pembantu `letak(op)` yang sudah meneruskan `keyframe`; pakai
-  `...letak(op)` di kasus `klip` dan buang baris `if (op.keyframe)` dari cabang ini. Daftar impor dari `suntingan.js` digabung (cabang ini menambah `pasangSubtitle`, di sana `tambahLajur`, `tambahPenanda`, `ubahLajur`). `services/unggah.py` tergabung otomatis.
+  `...letak(op)` di kasus `klip` dan buang baris `if (op.keyframe)` dari cabang ini. Daftar impor dari `suntingan.js` digabung (cabang ini menambah `pasangSubtitle` dan `tambahLajur` untuk logo, di sana `tambahLajur`, `tambahPenanda`, `ubahLajur`). `services/unggah.py` tergabung otomatis.
 
 ## Berikutnya
 
 - Jalankan `npm test`, `npm run lint`, `npm run build`, dan render satu contoh.
-- Ide lanjutan: logo toko di pojok video (dari gaya toko); jadwal unggah dan
-  catatan performa per varian hook supaya hasil uji A/B tercatat.
+- Ide lanjutan: pengingat jadwal unggah per varian; ekspor catatan uji A/B ke
+  CSV; menyarankan gaya hook dari varian yang paling sering menang.

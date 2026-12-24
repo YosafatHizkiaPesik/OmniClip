@@ -46,6 +46,9 @@ export const bacaProdukAffiliate = (teks) => apiPost('/montase/affiliate/baca-pr
 export const daftarGayaToko = () => apiGet('/montase/affiliate/gaya');
 export const simpanGayaToko = (gaya) => apiPost('/montase/affiliate/gaya', gaya).then((r) => r.gaya);
 export const hapusGayaToko = (nama) => apiDelete(`/montase/affiliate/gaya/${encodeURIComponent(nama)}`).then((r) => r.gaya);
+export const daftarUjiAb = () => apiGet('/montase/affiliate/uji');
+export const catatUjiAb = (isi) => apiPost('/montase/affiliate/uji', isi);
+export const hapusUjiAb = (proyekId) => apiDelete(`/montase/affiliate/uji/${encodeURIComponent(proyekId)}`);
 export const promptVideoAi = (isi) => apiPost('/montase/video-ai/prompt', isi).then((r) => r.prompt);
 export const simpanTokenHf = (token) => apiPost('/montase/video-ai/token', { token });
 export const ALAMAT_PAKET_CLAUDE = '/api/montase/komponen/paket-claude';

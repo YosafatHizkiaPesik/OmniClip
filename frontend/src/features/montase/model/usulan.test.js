@@ -126,3 +126,23 @@ describe('usulan musik dan subtitle affiliate', () => {
     expect(sub.item.map((i) => i.teks)).toEqual(['Halo semua']);
   });
 });
+
+describe('usulan logo toko', () => {
+  it('logo di lajur video baru di atas isi, dengan letak dan durasi dari operasi', () => {
+    const foto = { jenis: 'gambar', nama: 'foto', durasi: null, lebar: 1080, tinggi: 1080, fps: null, ada_suara: false };
+    const logo = { jenis: 'gambar', nama: 'logo', durasi: null, lebar: 500, tinggi: 500, fps: null, ada_suara: false };
+    const ubah = { x: 410, y: -720, skala: 0.16, putar: 0, opasitas: 0.92 };
+    const { dokumen, dilewati } = terapkanOperasi(kosong(), [
+      { id: 'u1', jenis: 'klip', kelompok: 'Hook', label: 'foto', alasan: 'a', bahan: 'g1', bahan_info: foto,
+        mulai: 0, potong_awal: 0, durasi: 300 },
+      { id: 'u2', jenis: 'logo', kelompok: 'Logo', label: 'logo', alasan: 'b', bahan: 'lg', bahan_info: logo,
+        mulai: 0, durasi: 300, ubah },
+    ]);
+    expect(dilewati).toEqual([]);
+    const video = dokumen.lajur.filter((l) => l.jenis === 'video');
+    expect(video.length).toBe(2);
+    expect(video[0].item[0].bahan).toBe('g1');
+    expect([video[1].item[0].bahan, video[1].item[0].durasi]).toEqual(['lg', 300]);
+    expect(video[1].item[0].ubah).toEqual(ubah);
+  });
+});

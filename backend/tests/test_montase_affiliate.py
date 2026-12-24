@@ -336,13 +336,55 @@ class GayaToko(unittest.TestCase):
         self.assertEqual(ops["ko_judul_kinetik"]["props"]["sorot"], "#333333")
 
 
+LOGO = {"id": "lg", "jenis": "gambar", "nama": "logo toko", "durasi": None, "lebar": 500, "tinggi": 500,
+        "fps": None, "ada_suara": False}
+
+
+class Logo(unittest.TestCase):
+    def test_logo_di_pojok_kanan_atas_dalam_kanvas(self):
+        u = A.ubah_logo({"lebar": 1080, "tinggi": 1920}, LOGO)
+        # kotak dasar 1080x1080 di tengah; logo 16% lebar = 172,8 px
+        self.assertAlmostEqual(u["skala"], 0.16, places=3)
+        fw = 1080 * u["skala"]
+        kanan = 540 + u["x"] + fw / 2
+        atas = 960 + u["y"] - fw / 2
+        self.assertAlmostEqual(kanan, 1080 - 0.04 * 1080, delta=1)
+        self.assertAlmostEqual(atas, 0.08 * 1920, delta=1)
+
+    def test_susun_dengan_logo(self):
+        n = A.naskah_lokal(PRODUK, ["g1"], "fitur")
+        ops = A.susun_operasi(DOK, n, [FOTO], PRODUK, logo=LOGO)
+        logo = next(o for o in ops if o["jenis"] == "logo")
+        total = max(o["mulai"] + o["durasi"] for o in ops if o["jenis"] == "klip")
+        self.assertEqual((logo["mulai"], logo["durasi"], logo["bahan"]), (0, total, "lg"))
+
+
+class UjiAb(unittest.TestCase):
+    def test_catat_isi_tangan_dan_ringkasan_juara(self):
+        simpanan = {}
+        with mock.patch("app.repos.settings.get", side_effect=lambda k, d="": simpanan.get(k, d)), \
+             mock.patch("app.repos.settings.set_value", side_effect=lambda k, v: simpanan.__setitem__(k, v)):
+            A.catat_uji(1, {"proyek_id": "mt_a", "produk": "Powerbank", "varian": "A", "hook": "Cek dulu"})
+            A.catat_uji(1, {"proyek_id": "mt_b", "produk": "Powerbank", "varian": "B", "hook": "3 alasan"})
+            A.catat_uji(1, {"proyek_id": "mt_a", "tayangan": 1200, "tanggal_unggah": "2026-12-26"})
+            A.catat_uji(1, {"proyek_id": "mt_b", "tayangan": 3400, "tanggal_unggah": "kemarin"})
+            d = A.daftar_uji(1)
+            a = next(x for x in d if x["proyek_id"] == "mt_a")
+            self.assertEqual((a["hook"], a["tayangan"], a["tanggal_unggah"]), ("Cek dulu", 1200, "2026-12-26"))
+            self.assertEqual(next(x for x in d if x["proyek_id"] == "mt_b")["tanggal_unggah"], "")
+            r = A.ringkas_uji(d)
+            self.assertEqual(r[0]["juara"], {"varian": "B", "hook": "3 alasan", "tayangan": 3400})
+            self.assertEqual(A.hapus_uji(1, "mt_a")[0]["proyek_id"], "mt_b")
+            self.assertEqual(A.daftar_uji(2), [])
+
+
 class Pekerjaan(unittest.TestCase):
     def _jalankan(self, payload=None, ai=None):
         ctx = mock.Mock(cancelled=False, payload={
             "proyek_id": "mt_x", "profil_id": 1, "bahan": ["g1", "v1"], "narasi": False,
             "produk": {"nama": "Powerbank Mini", "harga": 89000, "fitur": ["Bisa isi dua HP"]},
             **(payload or {})})
-        bahan = {"g1": FOTO, "v1": PERSONA, "m1": MUSIK}
+        bahan = {"g1": FOTO, "v1": PERSONA, "m1": MUSIK, "lg": LOGO}
         with mock.patch.object(A.repo, "ambil_proyek", return_value={"dokumen": DOK}), \
              mock.patch.object(A.repo, "ambil_bahan", side_effect=lambda pid, bid: bahan.get(bid)), \
              mock.patch("app.services.penyedia_ai.ada_ai", return_value=ai is not None), \
@@ -374,6 +416,12 @@ class Pekerjaan(unittest.TestCase):
         h = self._jalankan({"musik": "m1", "subtitle": True})
         self.assertTrue(any(o["kelompok"] == "Musik" for o in h["operasi"]))
         self.assertTrue(any("Subtitle dibuat dari narasi" in p for p in h["peringatan"]))   # narasi mati
+
+    def test_logo_dari_gaya_visual(self):
+        h = self._jalankan({"gaya_visual": {"warna_harga": "#123456", "logo": "lg"}})
+        self.assertTrue(any(o["jenis"] == "logo" for o in h["operasi"]))
+        h = self._jalankan({"logo": "v1"})
+        self.assertTrue(any("Logo toko" in p for p in h["peringatan"]))
 
     def test_naskah_lama_dan_hook_ke_tanpa_ai(self):
         awal = self._jalankan()
