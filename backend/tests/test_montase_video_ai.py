@@ -91,5 +91,24 @@ class Pekerjaan(unittest.TestCase):
                 V.run_video_ai(self._ctx(bahan="v1"))
 
 
+class TandaAi(unittest.TestCase):
+    def test_penanda_dibaca_ekspor_dan_label_unggah(self):
+        from app.montase import ekspor
+        from app.services import unggah
+        with tempfile.TemporaryDirectory() as d, \
+             mock.patch("app.montase.bahan.folder", side_effect=lambda bid: Path(d) / bid):
+            self.assertFalse(V.dari_ai("bh_ai"))
+            V.tandai_ai("bh_ai", {"space": "x", "prompt": "orbit"})
+            self.assertTrue(V.dari_ai("bh_ai"))
+            dok = {"lajur": [{"id": "v", "jenis": "video", "item": [
+                {"id": "i1", "jenis": "video", "bahan": "bh_ai"}]}]}
+            self.assertTrue(ekspor._visual_sintetis(dok))
+            dok["lajur"][0]["sembunyi"] = True
+            self.assertFalse(ekspor._visual_sintetis(dok))
+        with mock.patch("app.services.analitik._sidecar", return_value={"visual_sintetis": True}), \
+             mock.patch("app.services.profil.unggah", return_value={}):
+            self.assertTrue(unggah.label_sintetis("x.mp4", 1))
+
+
 if __name__ == "__main__":
     unittest.main()

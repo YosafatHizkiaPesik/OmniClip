@@ -9,15 +9,22 @@
  *   klip     {bahan, bahan_info, mulai, potong_awal, durasi, keyframe?}
  *   animasi  {komponen, props, mulai, durasi}
  *   teks     {teks, mulai, durasi}
- *   audio    {bahan, bahan_info, mulai, narasi?}
+ *   audio    {bahan, bahan_info, mulai, narasi?, durasi?, potong_awal?, volume?, keyframe?,
+ *             fade_masuk?, fade_keluar?}   musik latar affiliate: dipangkas, diredam saat narasi
  *   potong   {item, dari, sampai}          buang rentang (jeda, kata isian)
  *   ubah     {item, ubah?, keyframe?}      bingkai ulang (posisi, skala)
+ *   subtitle {potongan}                    lajur subtitle dari potongan {mulai, durasi, teks, kata}
  * Semua operasi punya {id, kelompok, label, alasan}.
  */
 import {
   cariItem, durasiIsi, tambahBahan, tambahMotion, tambahTeks, ubahItem,
 } from './dokumen.js';
-import { belah, hapusBeriak, taruhSuara } from './suntingan.js';
+import {
+  belah, hapusBeriak, pasangSubtitle, taruhSuara,
+} from './suntingan.js';
+
+// Sifat audio yang boleh dibawa operasi (musik latar video affiliate).
+const SIFAT_AUDIO = ['durasi', 'potong_awal', 'volume', 'keyframe', 'fade_masuk', 'fade_keluar'];
 
 function tandaiAi(dokumen, itemId, op, tambahan = {}) {
   return ubahItem(dokumen, itemId, { asal: 'ai', alasan: (op.alasan || '').slice(0, 500), ...tambahan });
@@ -61,7 +68,13 @@ function jalankanSatu(d, op) {
     case 'audio': {
       const h = taruhSuara(d, { ...op.bahan_info, id: op.bahan, jenis: 'audio' },
         { mulai: op.mulai, narasi: op.narasi ?? null });
-      return { dokumen: tandaiAi(h.dokumen, h.itemId, op), itemId: h.itemId };
+      const tambahan = Object.fromEntries(SIFAT_AUDIO.filter((k) => op[k] !== undefined).map((k) => [k, op[k]]));
+      return { dokumen: tandaiAi(h.dokumen, h.itemId, op, tambahan), itemId: h.itemId };
+    }
+    case 'subtitle': {
+      if (!op.potongan?.length) return { dokumen: d, itemId: null };
+      const h = pasangSubtitle(d, op.potongan, { nama: 'Subtitle', alasan: (op.alasan || '').slice(0, 500) });
+      return { dokumen: h.dokumen, itemId: null };
     }
     case 'ubah': {
       if (!cariItem(d, op.item)) return { dokumen: d, itemId: null };

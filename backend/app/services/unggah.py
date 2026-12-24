@@ -112,7 +112,9 @@ def label_sintetis(clip_name: str, profil_id: int) -> bool:
 
     if profil.unggah(profil_id).get("label_sintetis", True) is False:
         return False
-    return bool((_sidecar(clip_name, profil_id) or {}).get("suara_sintetis"))
+    meta = _sidecar(clip_name, profil_id) or {}
+    # Klip video buatan AI (Montase, JOB-6) juga konten sintetis yang realistis.
+    return bool(meta.get("suara_sintetis") or meta.get("visual_sintetis"))
 
 
 def sumber_klip(clip_name: str, profil_id: int) -> dict:

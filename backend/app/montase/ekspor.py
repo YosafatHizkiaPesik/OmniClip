@@ -118,6 +118,18 @@ def baris_teks(dokumen: dict) -> list[dict]:
     return unik
 
 
+def _visual_sintetis(dokumen: dict) -> bool:
+    """Ada klip video buatan AI (montase/video_ai.py) yang terlihat di linimasa."""
+    from .video_ai import dari_ai
+    for lajur in dokumen["lajur"]:
+        if lajur.get("sembunyi"):
+            continue
+        for i in lajur["item"]:
+            if i["jenis"] in ("video", "gambar") and i.get("bahan") and dari_ai(i["bahan"]):
+                return True
+    return False
+
+
 def _bersuara_sintetis(pid: int, dokumen: dict) -> bool:
     """Ada narasi TTS di linimasa: label konten sintetis saat diunggah (JOB-2 F0-7)."""
     for lajur in dokumen["lajur"]:
@@ -188,6 +200,7 @@ def sidecar(dokumen: dict, *, pid: int, berkas: str, detik: float) -> dict:
         "sumber_banyak": _sumber_kredit(pid, dokumen),
         "lapisan": lapisan(pid, dokumen),
         "suara_sintetis": _bersuara_sintetis(pid, dokumen),
+        "visual_sintetis": _visual_sintetis(dokumen),
         "motion_ai": ada_ai,
         "created_at": time.time(),
     }

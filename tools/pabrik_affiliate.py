@@ -27,6 +27,8 @@ Bentuk produk.json (jalur berkas relatif terhadap letak JSON-nya):
       "suara": "edge-gadis",            # boleh kosong: suara pertama yang siap
       "varian_hook": 2,                 # 1-3 video per produk, beda pembuka (uji A/B)
       "label_ai": true,
+      "subtitle": true,                 # subtitle dari teks narasi
+      "musik": "musik/santai.mp3",      # musik latar, diredam saat narasi (boleh per produk)
       "produk": [
         {"nama": "Powerbank Mini 10000mAh", "harga": 89000, "harga_coret": 129000,
          "fitur": ["Bisa isi dua HP sekaligus", "Seukuran kartu ATM"],
@@ -126,7 +128,7 @@ def slug(teks: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", teks.lower()).strip("-")[:50] or "produk"
 
 
-def periksa_produk(p: dict, folder: Path) -> list[str]:
+def periksa_produk(p: dict, folder: Path, musik_umum: str = "") -> list[str]:
     salah = []
     if not str(p.get("nama") or "").strip():
         salah.append("nama kosong")
@@ -135,7 +137,8 @@ def periksa_produk(p: dict, folder: Path) -> list[str]:
     berkas = [*(p.get("foto") or []), *(p.get("klip") or [])]
     if not berkas:
         salah.append("tidak ada foto atau klip")
-    for b in berkas:
+    musik = p.get("musik") or musik_umum
+    for b in berkas + ([musik] if musik else []):
         if not (folder / b).is_file():
             salah.append(f"berkas tidak ada: {b}")
     return salah
@@ -179,12 +182,15 @@ def buat_produk(k: Klien, p: dict, folder: Path, setelan: dict, keluaran: Path, 
             klip.insert(0, k.tunggu(j["job_id"], "klip AI", 1200)["bahan"]["id"])
         except Gagal as e:
             print(f"    klip AI dilewati: {e}")
+    musik_jalur = p.get("musik") or setelan.get("musik")
+    musik = k.unggah("/montase/bahan/impor", folder / musik_jalur)["id"] if musik_jalur else ""
     bahan = [*foto[:1], *klip, *foto[1:]]          # foto utama dulu (hook), lalu klip, lalu foto lain
     produk = {x: p.get(x) for x in ("nama", "harga", "harga_coret", "fitur", "untuk_siapa", "platform", "ajakan")
               if p.get(x) not in (None, "")}
     dasar = {"produk": produk, "bahan": bahan, "gaya": p.get("gaya", "fitur"),
              "narasi": setelan.get("narasi", True), "suara": setelan.get("suara", ""),
-             "label_ai": setelan.get("label_ai", True), "pakai_ai": setelan.get("pakai_ai", True)}
+             "label_ai": setelan.get("label_ai", True), "pakai_ai": setelan.get("pakai_ai", True),
+             "musik": musik, "subtitle": bool(setelan.get("subtitle", True))}
     n_varian = max(1, min(3, int(setelan.get("varian_hook") or 1)))
     hasil_semua, naskah, sumber = [], None, "lokal"
     for ke in range(n_varian):
@@ -229,7 +235,8 @@ def main(argv=None) -> int:
     keluaran = (a.keluaran or folder / "hasil-affiliate").resolve()
     keluaran.mkdir(parents=True, exist_ok=True)
     daftar = setelan.get("produk") or []
-    salah = {str(p.get("nama") or i): periksa_produk(p, folder) for i, p in enumerate(daftar)}
+    salah = {str(p.get("nama") or i): periksa_produk(p, folder, setelan.get("musik") or "")
+             for i, p in enumerate(daftar)}
     salah = {n: s for n, s in salah.items() if s}
     if not daftar or salah:
         for n, s in salah.items():

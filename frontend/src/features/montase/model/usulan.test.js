@@ -107,3 +107,22 @@ describe('usulan video affiliate', () => {
     expect(dokumen.lajur[1].item[0].props.harga).toBe('Rp89.000');
   });
 });
+
+describe('usulan musik dan subtitle affiliate', () => {
+  it('musik dipangkas, diredam dengan keyframe, dan subtitle mendapat lajur sendiri', () => {
+    const musik = { jenis: 'audio', nama: 'lagu', durasi: 60, ada_suara: true };
+    const redam = { volume: [{ t: 0, v: 0.3 }, { t: 20, v: 0.1 }] };
+    const { dokumen, dilewati } = terapkanOperasi(kosong(), [
+      { id: 'u1', jenis: 'audio', kelompok: 'Musik', label: 'lagu', alasan: 'musik', bahan: 'm1', bahan_info: musik,
+        mulai: 0, durasi: 300, potong_awal: 0, volume: 0.3, keyframe: redam, fade_masuk: 15, fade_keluar: 30 },
+      { id: 'u2', jenis: 'subtitle', kelompok: 'Subtitle', label: 'sub', alasan: 'dari narasi',
+        potongan: [{ mulai: 0, durasi: 30, teks: 'Halo semua', kata: [{ w: 'Halo', t: 0, d: 10 }, { w: 'semua', t: 10, d: 20 }] }] },
+    ]);
+    expect(dilewati).toEqual([]);
+    const audio = dokumen.lajur.find((l) => l.jenis === 'audio').item[0];
+    expect([audio.durasi, audio.volume, audio.fade_masuk, audio.fade_keluar]).toEqual([300, 0.3, 15, 30]);
+    expect(audio.keyframe).toEqual(redam);
+    const sub = dokumen.lajur.find((l) => l.subtitle);
+    expect(sub.item.map((i) => i.teks)).toEqual(['Halo semua']);
+  });
+});

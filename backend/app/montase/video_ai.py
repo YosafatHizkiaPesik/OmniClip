@@ -137,7 +137,7 @@ def panggil_space(gambar: Path, prompt: str, detik: float, penyedia: str = BAWAA
     return _jalur_video(keluaran, p["hasil"])
 
 
-def catat_bahan(pid: int, video: Path, nama: str) -> dict:
+def catat_bahan(pid: int, video: Path, nama: str, asal: Optional[dict] = None) -> dict:
     """Video hasil masuk pustaka aset lalu dicatat sebagai bahan Montase."""
     from ..services import aset as aset_svc
     from . import bahan as bahan_svc
@@ -148,9 +148,34 @@ def catat_bahan(pid: int, video: Path, nama: str) -> dict:
         info = aset_svc.simpan_unggahan(salinan, f"{nama}.mp4")
     token_profil = profil.setel(pid)
     try:
-        return bahan_svc.rujuk("impor", info["id"], nama=nama)
+        baris = bahan_svc.rujuk("impor", info["id"], nama=nama)
     finally:
         profil.pulihkan(token_profil)
+    tandai_ai(baris["id"], asal or {})
+    return baris
+
+
+PENANDA = "asal_ai.json"
+
+
+def tandai_ai(bahan_id: str, asal: dict) -> None:
+    """
+    Penanda di folder turunan bahan: bahan ini gambar buatan AI. Dibaca ekspor
+    (`visual_sintetis` di sidecar) supaya label konten sintetis menyala saat
+    diunggah, sama seperti suara TTS. Nama "Video AI - ..." saja tidak cukup:
+    nama bisa sama dengan berkas biasa yang kebetulan dinamai begitu.
+    """
+    import json
+
+    from . import bahan as bahan_svc
+    f = bahan_svc.folder(bahan_id)
+    f.mkdir(parents=True, exist_ok=True)
+    (f / PENANDA).write_text(json.dumps(asal, ensure_ascii=False), encoding="utf-8")
+
+
+def dari_ai(bahan_id: str) -> bool:
+    from . import bahan as bahan_svc
+    return (bahan_svc.folder(bahan_id) / PENANDA).is_file()
 
 
 def run_video_ai(ctx):
@@ -178,7 +203,8 @@ def run_video_ai(ctx):
         raise InvalidInput(pesan_galat(e)) from e
     ctx.progress(0.9, stage="simpan", message="Menyimpan klip")
     nama = f"Video AI - {(b.get('nama') or 'produk')[:60]}"
-    baris = catat_bahan(pid, video, nama)
+    penyedia = PENYEDIA.get(str(p.get("penyedia") or BAWAAN)) or PENYEDIA[BAWAAN]
+    baris = catat_bahan(pid, video, nama, {"space": penyedia["space"], "prompt": prompt})
     return {"bahan": baris, "prompt": prompt}
 
 

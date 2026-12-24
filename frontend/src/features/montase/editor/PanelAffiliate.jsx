@@ -161,6 +161,8 @@ export default function PanelAffiliate({
   const [pilih, setPilih] = useState(null);
   const [narasi, setNarasi] = useState(true);
   const [labelAi, setLabelAi] = useState(true);
+  const [musik, setMusik] = useState('');
+  const [subtitle, setSubtitle] = useState(true);
   const [suara, setSuara] = useState('');
   const [daftar, setDaftar] = useState([]);
   const [modeTempel, setModeTempel] = useState(false);
@@ -172,6 +174,9 @@ export default function PanelAffiliate({
   const kerja = useJobRunner();
 
   const visual = useMemo(() => bahan.filter((b) => b.jenis === 'video' || b.jenis === 'gambar'), [bahan]);
+  // Musik latar: berkas suara di Bahan saya, kecuali narasi dan rekaman buatan Montase.
+  const daftarMusik = useMemo(() => bahan.filter((b) => b.jenis === 'audio' && b.asal !== 'tts' && b.asal !== 'rekam'),
+    [bahan]);
   const dipilih = pilih ?? new Set(visual.map((b) => b.id));
   const urutPilih = visual.filter((b) => dipilih.has(b.id)).map((b) => b.id);
   const produk = isiProduk(form);
@@ -212,7 +217,7 @@ export default function PanelAffiliate({
     setTerbit(null);
     await onSimpanDulu();
     kerja.run(`/montase/proyek/${proyekId}/affiliate`, {
-      produk, bahan: urutPilih, gaya, narasi, suara, label_ai: labelAi,
+      produk, bahan: urutPilih, gaya, narasi, suara, label_ai: labelAi, musik, subtitle: narasi && subtitle,
       naskah_tempel: modeTempel && !lanjutan.naskah ? tempel : '',
       ...lanjutan,
     }).catch((e) => setGalat(e.message));
@@ -336,6 +341,20 @@ export default function PanelAffiliate({
             </select>
           </label>
         )}
+        {narasi && (
+          <label className="montase-centang">
+            <input type="checkbox" checked={subtitle} onChange={(e) => setSubtitle(e.target.checked)} />
+            {t('montase.affiliate.subtitle')}
+          </label>
+        )}
+        <label className="montase-kolom">
+          <span>{t('montase.affiliate.musik')}</span>
+          <select value={musik} onChange={(e) => setMusik(e.target.value)}>
+            <option value="">{t('montase.affiliate.musik_tanpa')}</option>
+            {daftarMusik.map((b) => <option key={b.id} value={b.id}>{b.nama}</option>)}
+          </select>
+        </label>
+        {musik && <p className="montase-petunjuk">{t('montase.affiliate.musik_ket')}</p>}
         <label className="montase-centang">
           <input type="checkbox" checked={labelAi} onChange={(e) => setLabelAi(e.target.checked)} />
           {t('montase.affiliate.label_ai')}

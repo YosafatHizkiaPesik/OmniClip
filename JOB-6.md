@@ -65,6 +65,22 @@ ke `ringkasan.json`. Tidak mengunggah apa pun.
 
 Butuh repo (bukan aplikasi exe) karena memakai `frontend/src` dan Node.
 
+## Musik latar, subtitle, dan tanda visual AI (24 Des 2026)
+
+- **Musik latar**: pilih berkas suara dari Bahan saya (panel) atau `"musik"` di
+  produk.json. Volume dasar 0,3, turun ke 0,1 selama narasi dengan ramp 0,25
+  detik (keyframe `volume`, `keyframe_redam`); selang narasi yang berdekatan
+  digabung; musik pendek diulang, fade masuk 0,5 dan keluar 1 detik. Operasi
+  `audio` kini membawa `durasi`, `potong_awal`, `volume`, `keyframe`, `fade_*`.
+- **Subtitle dari narasi**: dari TEKS narasi, bukan Whisper (teksnya sudah
+  diketahui). Waktu kata sebanding panjang huruf di sepanjang berkas suaranya,
+  dipotong dengan `subtitle.potong`. Operasi baru `subtitle {potongan}` memakai
+  `pasangSubtitle` editor. Bawaan menyala di panel dan batch.
+- **Tanda visual AI**: klip dari Hugging Face mendapat penanda `asal_ai.json`
+  di folder turunan bahannya; sidecar ekspor mencatat `visual_sintetis`, dan
+  `unggah.label_sintetis` menyalakan label konten sintetis YouTube untuk itu,
+  sama seperti suara TTS.
+
 ## Pagar yang sengaja dipasang
 
 - Kalimat testimoni palsu ("aku sudah coba", "jerawatku hilang") dan janji
@@ -85,6 +101,7 @@ Butuh repo (bukan aplikasi exe) karena memakai `frontend/src` dan Node.
 | Klip video AI gratis | 🟨 dibangun dan teruji dengan klien tiruan; belum dipanggil ke Hugging Face sungguhan |
 | Variasi hook A/B (backend + panel) | ✅ teruji (24 Des 2026) |
 | Pabrik dari kode | ✅ uji nyata di server lokal tanpa render: 2 produk -> 5 proyek (3 + 2 varian), caption .txt dan ringkasan.json; produk.json yang salah ditolak sebelum apa pun dibuat |
+| Musik latar, subtitle narasi, tanda visual AI | ✅ teruji; batch nyata: musik 8 detik diulang tiga kali menutup video, dipangkas di ujung |
 | Render contoh video | ⛔ Chrome Headless Shell tidak bisa diunduh di lingkungan pengembangan (host diblokir); render perlu diuji di komputer pemilik. Suara Microsoft juga tidak terjangkau di sana. |
 
 ## Uji pemilik (di laptop, dari cabang `pabrik-affiliate`)
@@ -105,6 +122,10 @@ Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
 - **A6** Klip AI gratis: pilih foto, Buat klip AI. Tunggu antrean Hugging Face;
   klip "Video AI - ..." muncul di Bahan saya. Ulangi sampai jatah habis: pesan
   jatah GPU habis harus jelas.
+- **A8** Pilih musik latar dan centang subtitle, Susun, putar: musik mengecil
+  saat narasi, subtitle muncul mengikuti narasi.
+- **A9** Ekspor video yang memakai klip AI, lalu unggah ke YouTube (privat):
+  label "konten diubah atau sintetis" menyala.
 - **A7** `python3 tools/pabrik_affiliate.py tools/contoh_produk_affiliate.json`
   dengan foto sendiri: MP4 per varian di Klip jadi, caption di hasil-affiliate.
 
@@ -119,7 +140,6 @@ Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
 ## Berikutnya
 
 - Jalankan `npm test`, `npm run lint`, `npm run build`, dan render satu contoh.
-- Ide lanjutan: musik latar dari pustaka pemilik dengan volume turun saat
-  narasi; subtitle otomatis dari narasi di jalur batch; tanda "visual AI" di
-  sidecar ekspor untuk klip dari Hugging Face (sekarang baru suara sintetis
-  yang ditandai); impor data produk dari teks yang ditempel dari halaman toko.
+- Ide lanjutan: impor data produk dari teks yang ditempel dari halaman toko;
+  lencana "visual AI" di daftar Klip jadi; waktu kata subtitle dari suara Edge
+  (edge-tts memberi batas kata) supaya lebih pas daripada perkiraan.

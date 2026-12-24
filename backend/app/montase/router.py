@@ -305,6 +305,8 @@ class Affiliate(BaseModel):
     naskah: Optional[dict[str, Any]] = None
     sumber: str = Field("lokal", pattern="^(lokal|ai)$")
     hook_ke: int = Field(0, ge=0, le=2)
+    musik: str = Field("", max_length=40)       # id bahan audio dari Bahan saya
+    subtitle: bool = False
 
 
 @router.post("/proyek/{proyek_id}/affiliate")

@@ -3,18 +3,32 @@
   "varian_hook": 2,
   "label_ai": true,
   "pakai_ai": true,
+  "subtitle": true,
+  "musik": "musik/musik-latar-milikmu.mp3",
   "produk": [
     {
       "nama": "Powerbank Mini 10000mAh",
       "harga": 89000,
       "harga_coret": 129000,
-      "fitur": ["Bisa isi dua HP sekaligus", "Ukurannya seukuran kartu ATM", "Ada lampu senter kecil"],
+      "fitur": [
+        "Bisa isi dua HP sekaligus",
+        "Ukurannya seukuran kartu ATM",
+        "Ada lampu senter kecil"
+      ],
       "untuk_siapa": "sering lupa ngecas HP",
       "platform": "tiktok",
       "gaya": "masalah",
-      "foto": ["foto/powerbank-depan.jpg", "foto/powerbank-samping.jpg"],
-      "klip": ["klip/persona-pegang-powerbank.mp4"],
-      "klip_ai": {"gerak": "putar", "detik": 4}
+      "foto": [
+        "foto/powerbank-depan.jpg",
+        "foto/powerbank-samping.jpg"
+      ],
+      "klip": [
+        "klip/persona-pegang-powerbank.mp4"
+      ],
+      "klip_ai": {
+        "gerak": "putar",
+        "detik": 4
+      }
     }
   ]
 }

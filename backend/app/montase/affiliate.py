@@ -52,6 +52,13 @@ JEDA_NARASI = 0.35
 MIN_DETIK = {"hook": 2.5, "fitur": 2.0, "harga": 2.5, "ajakan": 3.0}
 ZOOM = 1.12                 # perbesaran pelan foto produk sepanjang adegan
 WARNA_HARGA = "#FF3355"
+# Musik latar: pelan di bawah narasi supaya kata-katanya tetap jelas. Angka
+# kebiasaan penyunting video pendek: musik sekitar -10 dB saat tanpa suara,
+# sekitar -20 dB di bawah suara; ramp seperempat detik terdengar halus.
+MUSIK_DASAR = 0.3
+MUSIK_REDAM = 0.1
+MUSIK_RAMP = 0.25           # detik
+MUSIK_FADE = (0.5, 1.0)     # detik masuk, keluar
 WARNA_AJAKAN = "#FFB800"
 
 GAYA = ("fitur", "alasan", "masalah")
@@ -519,15 +526,98 @@ def isi_visual(mulai: int, durasi: int, awal: str, visual: list[dict], posisi: d
     return hasil
 
 
+def keyframe_redam(selang: list[tuple[int, int]], durasi: int, fps: int) -> list[dict]:
+    """
+    Keyframe volume musik relatif ke awal item: dasar, turun ke redam selama
+    tiap selang narasi, naik lagi sesudahnya. Selang yang berdekatan (kurang
+    dari dua kali ramp) digabung supaya musik tidak naik-turun di sela kalimat.
+    """
+    ramp = max(1, round(MUSIK_RAMP * fps))
+    gabung: list[list[int]] = []
+    for a, b in sorted(selang):
+        a, b = max(0, a), min(durasi, b)
+        if b <= a:
+            continue
+        if gabung and a - gabung[-1][1] < 2 * ramp:
+            gabung[-1][1] = max(gabung[-1][1], b)
+        else:
+            gabung.append([a, b])
+    titik: list[dict] = []
+
+    def tambah(t: int, v: float, kurva: Optional[str] = None):
+        t = max(0, min(durasi, t))
+        if titik and t <= titik[-1]["t"]:      # waktu sama: nilai terakhir yang berlaku
+            titik[-1]["v"] = v
+            return
+        titik.append({"t": t, "v": v, **({"kurva": kurva} if kurva else {})})
+
+    tambah(0, MUSIK_DASAR)
+    for a, b in gabung:
+        tambah(a - ramp, MUSIK_DASAR)
+        tambah(a, MUSIK_REDAM, "masuk-keluar")
+        tambah(b, MUSIK_REDAM)
+        tambah(b + ramp, MUSIK_DASAR, "masuk-keluar")
+    return titik
+
+
+def operasi_musik(musik: dict, mulai: int, durasi: int, selang: list[tuple[int, int]], fps: int) -> list[dict]:
+    """Musik menutup [mulai, mulai+durasi); diulang bila lebih pendek dari videonya."""
+    panjang = max(1, round(float(musik.get("durasi") or 0) * fps))
+    info = {x: musik.get(x) for x in ("jenis", "nama", "durasi", "ada_suara")}
+    info["jenis"] = "audio"
+    ops, t = [], 0
+    while t < durasi:
+        d = min(panjang, durasi - t)
+        if d < fps // 2 and ops:      # ekor kurang dari setengah detik: tidak usah diulang
+            break
+        relatif = [(a - mulai - t, b - mulai - t) for a, b in selang]
+        ops.append({"bahan": musik["id"], "bahan_info": info, "mulai": mulai + t, "durasi": d, "potong_awal": 0,
+                    "volume": MUSIK_DASAR, "keyframe": {"volume": keyframe_redam(relatif, d, fps)},
+                    "fade_masuk": round(MUSIK_FADE[0] * fps) if t == 0 else 0,
+                    "fade_keluar": round(MUSIK_FADE[1] * fps) if t + d >= durasi else 0})
+        t += d
+    return ops
+
+
+def potongan_subtitle(segmen: list[dict], narasi_bahan: dict[int, dict], mulai_segmen: list[int],
+                      fps: int) -> list[dict]:
+    """
+    Subtitle dari TEKS narasi, bukan dari Whisper: teksnya sudah kita tulis
+    sendiri, jadi mentranskrip ulang suara TTS hanya membuang waktu dan bisa
+    salah dengar. Waktu kata diperkirakan sebanding panjang hurufnya (plus jeda
+    untuk tanda baca) di sepanjang berkas narasinya; dipotong dengan aturan
+    yang sama dengan subtitle otomatis (`subtitle.potong`).
+    """
+    from .subtitle import potong
+    kata: list[dict] = []
+    for k, s in enumerate(segmen):
+        nar = narasi_bahan.get(k)
+        if not nar or not nar.get("durasi") or not s.get("narasi"):
+            continue
+        daftar = s["narasi"].split()
+        bobot = [len(w) + 1 + (3 if w[-1] in ".,!?;:" else 0) for w in daftar]
+        total = float(sum(bobot)) or 1.0
+        panjang = float(nar["durasi"]) * fps
+        t = float(mulai_segmen[k])
+        for w, b in zip(daftar, bobot):
+            u = t + panjang * b / total
+            kata.append({"w": w, "t": round(t), "u": max(round(t) + 1, round(u)), "i": k})
+            t = u
+    return potong(kata, fps) if kata else []
+
+
 def susun_operasi(dokumen: dict, naskah: dict, visual: list[dict], produk: dict, *,
                   narasi_bahan: Optional[dict[int, dict]] = None, suara: str = "",
-                  label_ai: bool = True) -> list[dict]:
+                  label_ai: bool = True, musik: Optional[dict] = None,
+                  subtitle: bool = False) -> list[dict]:
     fps = dokumen["kanvas"]["fps"]
     narasi_bahan = narasi_bahan or {}
     t0 = t = _ujung_video(dokumen)
     posisi: dict[str, int] = {}
     ops: list[dict] = []
     nomor_fitur = 0
+    mulai_segmen: list[int] = []
+    selang_narasi: list[tuple[int, int]] = []
 
     def op(**isi):
         ops.append({"id": f"u{len(ops) + 1}", **isi})
@@ -535,6 +625,9 @@ def susun_operasi(dokumen: dict, naskah: dict, visual: list[dict], produk: dict,
     for k, s in enumerate(naskah["segmen"]):
         nar = narasi_bahan.get(k)
         durasi = max(1, round(detik_segmen(s, nar) * fps))
+        mulai_segmen.append(t)
+        if nar and nar.get("durasi"):
+            selang_narasi.append((t, t + round(float(nar["durasi"]) * fps)))
         if s["jenis"] == "fitur":
             nomor_fitur += 1
             kel = f"Fitur {nomor_fitur}"
@@ -571,6 +664,15 @@ def susun_operasi(dokumen: dict, naskah: dict, visual: list[dict], produk: dict,
                bahan_info={x: nar.get(x) for x in ("jenis", "nama", "durasi", "ada_suara")},
                mulai=t, narasi={"teks": s["narasi"], "suara": suara, "kecepatan": 1})
         t += durasi
+    if musik and t > t0:
+        for m in operasi_musik(musik, t0, t - t0, selang_narasi, fps):
+            op(jenis="audio", kelompok="Musik", label=f"Musik: {musik.get('nama') or musik['id']}",
+               alasan="Musik latar dari pustakamu, diredam otomatis saat narasi.", **m)
+    if subtitle:
+        potongan = potongan_subtitle(naskah["segmen"], narasi_bahan, mulai_segmen, fps)
+        if potongan:
+            op(jenis="subtitle", kelompok="Subtitle", label=f"Subtitle ({len(potongan)} potongan)",
+               alasan="Subtitle dari teks narasi; banyak orang menonton tanpa suara.", potongan=potongan)
     if label_ai and t > t0:
         op(jenis="animasi", kelompok="Label AI", label="Label konten AI",
            alasan="Konten dengan persona atau suara AI wajib diberi label di TikTok dan platform lain.",
@@ -667,8 +769,17 @@ def run_affiliate(ctx):
                 break
     if produk["harga"]:
         peringatan.append("Cek lagi harga di marketplace sebelum posting, karena harga bisa berubah.")
+    musik = None
+    if p.get("musik"):
+        musik = repo.ambil_bahan(pid, str(p["musik"]))
+        if musik is None or musik.get("jenis") != "audio" or not musik.get("durasi"):
+            peringatan.append("Musik latar yang dipilih tidak ditemukan atau bukan berkas suara; dilewati.")
+            musik = None
+    if p.get("subtitle") and not narasi_bahan:
+        peringatan.append("Subtitle dibuat dari narasi, jadi tidak ada karena narasinya tidak terbentuk.")
     operasi = susun_operasi(dokumen, naskah, visual, produk, narasi_bahan=narasi_bahan, suara=suara,
-                            label_ai=bool(p.get("label_ai", True)))
+                            label_ai=bool(p.get("label_ai", True)), musik=musik,
+                            subtitle=bool(p.get("subtitle")))
     return {"operasi": operasi, "naskah": naskah, "terbit": naskah["terbit"], "sumber": sumber,
             "model": model, "hook_varian": naskah.get("hook_varian") or [], "hook_ke": hook_ke,
             "peringatan": list(dict.fromkeys(peringatan))}

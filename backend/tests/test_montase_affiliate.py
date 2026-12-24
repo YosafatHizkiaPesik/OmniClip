@@ -186,13 +186,68 @@ class VarianHook(unittest.TestCase):
         self.assertEqual(A.pakai_hook(ulang, 1)["segmen"][0]["teks_layar"], n["hook_varian"][1]["teks_layar"])
 
 
+MUSIK = {"id": "m1", "jenis": "audio", "nama": "lagu santai", "durasi": 10.0, "ada_suara": True}
+
+
+class Musik(unittest.TestCase):
+    def test_redam_saat_narasi_dan_selang_dekat_digabung(self):
+        k = A.keyframe_redam([(60, 120), (125, 200), (400, 450)], 600, 30)
+        nilai = {t["t"]: t["v"] for t in k}
+        self.assertEqual(k[0], {"t": 0, "v": A.MUSIK_DASAR})
+        self.assertEqual(nilai[60], A.MUSIK_REDAM)
+        self.assertEqual(nilai[200], A.MUSIK_REDAM)          # 120..125 digabung, tidak naik
+        self.assertNotIn(120, nilai)
+        self.assertEqual(nilai[208], A.MUSIK_DASAR)          # naik seperempat detik sesudahnya
+        self.assertEqual(nilai[400], A.MUSIK_REDAM)
+        self.assertEqual([t["t"] for t in k], sorted({t["t"] for t in k}))   # waktu naik terus, tanpa ganda
+
+    def test_narasi_sejak_detik_nol(self):
+        k = A.keyframe_redam([(0, 90)], 300, 30)
+        self.assertEqual(k[0], {"t": 0, "v": A.MUSIK_REDAM})
+
+    def test_musik_pendek_diulang_dan_dipangkas(self):
+        ops = A.operasi_musik(MUSIK, 30, 750, [(30, 120)], 30)   # video 25 dtk, musik 10 dtk
+        self.assertEqual([(o["mulai"], o["durasi"]) for o in ops], [(30, 300), (330, 300), (630, 150)])
+        self.assertEqual(ops[0]["fade_masuk"], 15)
+        self.assertEqual((ops[0]["fade_keluar"], ops[-1]["fade_keluar"]), (0, 30))
+        self.assertEqual(ops[0]["keyframe"]["volume"][1]["v"], A.MUSIK_REDAM)   # narasi di awal: langsung redam
+        self.assertEqual(ops[1]["keyframe"]["volume"], [{"t": 0, "v": A.MUSIK_DASAR}])
+
+
+class Subtitle(unittest.TestCase):
+    def test_subtitle_dari_teks_narasi_sepanjang_suaranya(self):
+        seg = [{"jenis": "hook", "narasi": "HP kamu sering lowbat pas lagi di jalan?"},
+               {"jenis": "fitur", "narasi": "Bisa isi dua HP sekaligus."}]
+        nar = {0: {"durasi": 3.0}, 1: {"durasi": 2.0}}
+        pot = A.potongan_subtitle(seg, nar, [0, 100], 30)
+        teks = " ".join(p["teks"] for p in pot)
+        self.assertEqual(teks, "HP kamu sering lowbat pas lagi di jalan? Bisa isi dua HP sekaligus.")
+        self.assertTrue(all(len(p["teks"].split()) <= 5 for p in pot))
+        kedua = next(p for p in pot if p["teks"].startswith("Bisa"))
+        self.assertEqual(kedua["mulai"], 100)                 # kalimat adegan berikut mulai bersama adegannya
+        self.assertLessEqual(max(p["mulai"] + p["durasi"] for p in pot if p["mulai"] < 100), 100)
+
+    def test_susun_dengan_musik_dan_subtitle(self):
+        n = A.naskah_lokal(PRODUK, ["g1"], "fitur")
+        nar = {k: {"id": f"n{k}", "jenis": "audio", "nama": "n", "durasi": 2.0, "ada_suara": True}
+               for k in range(len(n["segmen"]))}
+        ops = A.susun_operasi(DOK, n, [FOTO], PRODUK, narasi_bahan=nar, musik=MUSIK, subtitle=True)
+        musik = [o for o in ops if o["kelompok"] == "Musik"]
+        self.assertTrue(musik and all(o["jenis"] == "audio" and "keyframe" in o for o in musik))
+        sub = [o for o in ops if o["jenis"] == "subtitle"]
+        self.assertEqual(len(sub), 1)
+        self.assertTrue(sub[0]["potongan"])
+        total = max(o["mulai"] + o["durasi"] for o in ops if o["jenis"] == "klip")
+        self.assertEqual(sum(o["durasi"] for o in musik), total)
+
+
 class Pekerjaan(unittest.TestCase):
     def _jalankan(self, payload=None, ai=None):
         ctx = mock.Mock(cancelled=False, payload={
             "proyek_id": "mt_x", "profil_id": 1, "bahan": ["g1", "v1"], "narasi": False,
             "produk": {"nama": "Powerbank Mini", "harga": 89000, "fitur": ["Bisa isi dua HP"]},
             **(payload or {})})
-        bahan = {"g1": FOTO, "v1": PERSONA}
+        bahan = {"g1": FOTO, "v1": PERSONA, "m1": MUSIK}
         with mock.patch.object(A.repo, "ambil_proyek", return_value={"dokumen": DOK}), \
              mock.patch.object(A.repo, "ambil_bahan", side_effect=lambda pid, bid: bahan.get(bid)), \
              mock.patch("app.services.penyedia_ai.ada_ai", return_value=ai is not None), \
@@ -216,6 +271,14 @@ class Pekerjaan(unittest.TestCase):
         h = self._jalankan({"naskah_tempel": tempel})
         self.assertEqual(h["model"], "Claude.ai")
         self.assertEqual(h["naskah"]["segmen"][0]["teks_layar"], "Lowbat lagi?")
+
+    def test_musik_bukan_suara_dilewati_dengan_peringatan(self):
+        h = self._jalankan({"musik": "g1"})
+        self.assertFalse(any(o["kelompok"] == "Musik" for o in h["operasi"]))
+        self.assertTrue(any("Musik latar" in p for p in h["peringatan"]))
+        h = self._jalankan({"musik": "m1", "subtitle": True})
+        self.assertTrue(any(o["kelompok"] == "Musik" for o in h["operasi"]))
+        self.assertTrue(any("Subtitle dibuat dari narasi" in p for p in h["peringatan"]))   # narasi mati
 
     def test_naskah_lama_dan_hook_ke_tanpa_ai(self):
         awal = self._jalankan()
