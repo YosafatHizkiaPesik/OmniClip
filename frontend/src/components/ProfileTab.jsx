@@ -11,6 +11,7 @@ import { apiGet, apiPost, apiPut } from '../lib/api';
 import { Link } from 'react-router-dom';
 import SakelarSensor from './SakelarSensor';
 import SakelarGumam from './SakelarGumam';
+import SakelarKlip from './SakelarKlip';
 import SakelarMontase from './SakelarMontase';
 import SuaraCard from './SuaraCard';
 import CookiesCard from './CookiesCard';
@@ -408,6 +409,7 @@ export default function ProfileTab() {
         </div>
         <SakelarSensor />
         <SakelarGumam helpText={helpText} />
+        <SakelarKlip helpText={helpText} />
       </div>
       <WarnaPenuturCard card={card} sectionTitle={sectionTitle} helpText={helpText} />
       <TerjemahOtomatisCard card={card} sectionTitle={sectionTitle} helpText={helpText} />

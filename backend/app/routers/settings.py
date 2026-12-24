@@ -24,7 +24,7 @@ from ..config import (
     CAPTION_LANGS, GEMINI_MODELS, get_api_key, get_api_key_source, get_api_keys,
     get_caption_langs, get_model_override,
 )
-from ..errors import AppError
+from ..errors import AppError, InvalidInput
 from ..repos import settings as settings_repo
 from ..services import subtitles
 
@@ -93,6 +93,9 @@ async def get_settings():
         "pemanasan_bingkai": _pemanasan_bingkai(),
         "sensor_kata_kasar": _sensor_kata_kasar(),
         "buang_gumam": (settings_repo.get("subtitle.buang_gumam") or "1").strip() != "0",
+        # Peningkatan klip 22-24 Desember 2026; ketiganya bawaannya menyala.
+        **{nama: (settings_repo.get(kunci) or "1").strip() != "0"
+           for nama, kunci in SAKELAR_KLIP.items()},
         **_openrouter_ringkas(),
     }
 
@@ -817,6 +820,35 @@ async def set_buang_gumam(req: SakelarRequest):
     """
     settings_repo.set_value("subtitle.buang_gumam", "1" if req.aktif else "0")
     return {"status": "ok", "aktif": req.aktif}
+
+
+# Sakelar peningkatan klip. Nama di respons /settings -> kunci setelan.
+#   selaras_waktu : waktu kata dirapikan ke suaranya (services/selaras_waktu.py)
+#   kata_tekan    : kata penting diusulkan otomatis (services/kata_tekan.py)
+#   dengar_tawa   : tawa di seluruh video ikut memilih klip (peristiwa_suara.py)
+SAKELAR_KLIP = {
+    "selaras_waktu": "subtitle.selaras_waktu",
+    "kata_tekan": "subtitle.kata_tekan",
+    "dengar_tawa": "analisis.dengar_tawa",
+}
+
+
+class SakelarKlipRequest(BaseModel):
+    nama: str
+    aktif: bool
+
+
+@router.post("/sakelar-klip")
+async def set_sakelar_klip(req: SakelarKlipRequest):
+    """
+    Menyalakan atau mematikan satu peningkatan klip. Berlaku untuk analisis
+    dan klip BERIKUTNYA; yang sudah ada tidak diubah.
+    """
+    kunci = SAKELAR_KLIP.get(req.nama)
+    if kunci is None:
+        raise InvalidInput("Sakelar ini tidak dikenal.")
+    settings_repo.set_value(kunci, "1" if req.aktif else "0")
+    return {"status": "ok", "nama": req.nama, "aktif": req.aktif}
 
 
 class LajuRequest(BaseModel):

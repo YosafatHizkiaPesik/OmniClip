@@ -779,6 +779,8 @@ KATALOG = [
      "The most distinctive topic in this video"),
     ("Janji di pembuka benar-benar dijawab",
      "The promise in the opening is actually answered"),
+    ("Sakelar ini tidak dikenal.",
+     "This switch is not recognized."),
     ("Ada tawa atau sorak di dalamnya",
      "Has laughter or cheering in it"),
     ("Berakhir tepat sesudah tawa",
