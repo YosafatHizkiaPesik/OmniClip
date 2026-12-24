@@ -563,6 +563,83 @@ async def clip_teaser(req: TeaserRequest):
     return {"teaser": hasil, "sudah_ada": False}
 
 
+class SuntingOtomatisRequest(BaseModel):
+    video_id: str
+    segments: List[SegmentModel] = Field(..., min_length=1, max_length=20)
+    teaser: bool = True
+
+
+@router.post("/clip-sunting-otomatis")
+async def clip_sunting_otomatis(req: SuntingOtomatisRequest):
+    """
+    Sunting otomatis sekali klik (services/sunting_otomatis.py).
+
+    Urutannya menentukan: teaser lebih dulu (ia mengubah panjang klip), lalu
+    subtitle dan kata penting untuk segmen baru, lalu punch-in dan tawa yang
+    didengar pada segmen baru, terakhir efek suara yang mengikuti semuanya.
+    Tidak menerapkan apa pun; Studio yang memasang hasilnya.
+    """
+    from ..repos import transcripts as tx_repo
+    from ..services import aset as aset_svc
+    from ..services import efek_otomatis, punch, sunting_otomatis, teaser
+    from ..services.clipmodel import rebuild_subtitles_for_segments
+    from ..services.paths import find_local_video
+
+    vid = _resolve_video_id(req.video_id)
+    src = find_local_video(vid)
+    if src is None:
+        raise NotFound("Video sumber belum diunduh.")
+    segments = [{"start": round(s.start, 3), "end": round(s.end, 3)}
+                for s in req.segments if s.end - s.start > 0.2]
+    if not segments:
+        raise NotFound("Rentang klip tidak valid.")
+    stored = await asyncio.to_thread(tx_repo.get_best, vid)
+    kata = (stored or {}).get("words") or []
+
+    def kerja() -> dict:
+        from ..services import peristiwa_suara, sutradara
+
+        segs = segments
+        usul_teaser = None
+        if req.teaser and kata and not teaser.sudah_ada(segs):
+            try:
+                energi = sutradara._energi_klip(src, segs)
+            except Exception:
+                energi = None
+            try:
+                sk = peristiwa_suara.skor_klip(src, segs)
+                dengar = peristiwa_suara.peristiwa(sk) if sk else None
+            except Exception:
+                dengar = None
+            usul_teaser = teaser.cari(kata, segs, energi_db=energi, peristiwa=dengar)
+            if usul_teaser:
+                usul_teaser["hook_text"] = teaser.teks_hook(usul_teaser["teks"])
+                segs = usul_teaser["segments"]
+        durasi = sum(s["end"] - s["start"] for s in segs)
+        subtitles = rebuild_subtitles_for_segments(segs, kata)[0] if kata else []
+        titik = [{**p, "dur": punch.LAMA_BAWAAN, "skala": punch.SKALA_BAWAAN,
+                  "asal": "otomatis"} for p in punch.untuk_klip(src, segs)]
+        peristiwa: list[dict] = []
+        try:
+            sk = peristiwa_suara.skor_klip(src, segs)
+            if sk:
+                peristiwa.extend(peristiwa_suara.peristiwa(sk))
+        except Exception as e:
+            log.warning("Peristiwa suara untuk sunting otomatis dilewati: %s", str(e)[:200])
+        try:
+            for k in sutradara.cari_kejutan(sutradara._energi_klip(src, segs)):
+                peristiwa.append({"t": k["t"], "jenis": "kejut"})
+        except Exception as e:
+            log.warning("Kejutan untuk sunting otomatis dilewati: %s", str(e)[:200])
+        pustaka = efek_otomatis.pustaka_per_peran(aset_svc.daftar())
+        return sunting_otomatis.rangkai(segments=segs, teaser=usul_teaser,
+                                        subtitles=subtitles, punch=titik,
+                                        peristiwa=peristiwa, pustaka=pustaka,
+                                        durasi=durasi)
+
+    return await asyncio.to_thread(kerja)
+
+
 class RenderClipRequest(BaseModel):
     # Referensi video, bukan path filesystem: klien tidak menentukan file mana
     # yang dibuka server.

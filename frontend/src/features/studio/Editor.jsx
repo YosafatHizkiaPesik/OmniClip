@@ -25,6 +25,7 @@ import VideoHilang from './VideoHilang';
 import MediaPanel from './MediaPanel';
 import KomentarPanel, { komentarUntukRender } from './KomentarPanel';
 import TeaserPanel from './TeaserPanel';
+import SuntingOtomatisPanel from './SuntingOtomatisPanel';
 import PunchPanel from './PunchPanel';
 import StokPanel from './StokPanel';
 import TerjemahPanel, { buatKedua } from './TerjemahPanel';
@@ -2292,6 +2293,9 @@ export default function Editor({ project, onBack }) {
             <div className="studio-panel-body">
               {tab === 'trim' && (
                 <>
+                  <SuntingOtomatisPanel clip={selected} videoId={videoId} busy={editor.busy}
+                                        onApply={(patch) => selected
+                                          && editor.updateClip(selected.clip_id, patch)} />
                   <TrimPanel clip={selected} videoDuration={duration} busy={editor.busy}
                              onNudge={editor.nudgeSegment} onSetBounds={editor.setSegmentBounds}
                              onAddSegment={editor.addSegment} onRemoveSegment={editor.removeSegment} />
