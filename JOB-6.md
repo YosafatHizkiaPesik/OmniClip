@@ -135,7 +135,7 @@ Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
 - `claude/ecstatic-davinci-scqbbm` (JOB-5, PR #13): dua bentrok kecil. `CLAUDE.md`
   (dua baris peta dokumen, pakai keduanya) dan `model/usulan.js` kasus `klip`:
   di sana ada pembantu `letak(op)` yang sudah meneruskan `keyframe`; pakai
-  `...letak(op)` di kasus `klip` dan buang baris `if (op.keyframe)` dari cabang ini.
+  `...letak(op)` di kasus `klip` dan buang baris `if (op.keyframe)` dari cabang ini. Daftar impor dari `suntingan.js` digabung (cabang ini menambah `pasangSubtitle`, di sana `tambahLajur`, `tambahPenanda`, `ubahLajur`). `services/unggah.py` tergabung otomatis.
 
 ## Berikutnya
 
