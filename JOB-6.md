@@ -92,6 +92,22 @@ Baris jualan (terjual, ongkir, kontak, remah halaman) dan klaim penjual
 ("dijamin", "100%", "terbaik") tidak dibawa. Hanya mengisi form; isian yang
 sudah diketik tidak ditimpa.
 
+## Waktu subtitle, lencana AI, gaya toko (24 Des 2026)
+
+- **Waktu subtitle dari suara Microsoft**: `tts._synthesize_edge` kini meminta
+  batas kata (`boundary="WordBoundary"`) dan menyimpannya di
+  `narasi_<kunci>.kata.json` di samping WAV. Subtitle narasi memakai waktu itu
+  bila jumlah katanya cocok dengan naskah (teks naskah yang tampil, termasuk
+  tanda baca); selain itu, dan untuk Piper, tetap perkiraan. Berkas batas kata
+  ikut terhapus bersama narasinya.
+- **Lencana di Klip jadi**: "Visual AI" (klip memakai video Hugging Face) atau
+  "Suara AI" (narasi TTS), dengan keterangan bahwa label konten sintetis
+  menyala saat diunggah.
+- **Gaya visual per toko**: warna harga, ajakan, sorot hook, dan teks hook
+  disimpan dengan nama toko (`affiliate.gaya.<profil>` di setelan, paling
+  banyak 30). Di panel: "Gaya visual toko"; di batch: `"toko": "<nama>"` atau
+  `"gaya_visual": {...}`. Warna yang tidak sah diganti bawaan.
+
 ## Pagar yang sengaja dipasang
 
 - Kalimat testimoni palsu ("aku sudah coba", "jerawatku hilang") dan janji
@@ -114,6 +130,7 @@ sudah diketik tidak ditimpa.
 | Pabrik dari kode | ✅ uji nyata di server lokal tanpa render: 2 produk -> 5 proyek (3 + 2 varian), caption .txt dan ringkasan.json; produk.json yang salah ditolak sebelum apa pun dibuat |
 | Musik latar, subtitle narasi, tanda visual AI | ✅ teruji; batch nyata: musik 8 detik diulang tiga kali menutup video, dipangkas di ujung |
 | Isi otomatis dari halaman toko | ✅ teruji; batch nyata dari teks halaman botol: nama, harga Rp49.000 coret Rp75.000, 4 fitur, klaim "Dijamin original" tidak terbawa |
+| Waktu subtitle dari suara, lencana AI, gaya toko | ✅ teruji; batch nyata dengan gaya "Toko Ceria": warna harga, ajakan, dan sorot hook terpakai di animasi |
 | Render contoh video | ⛔ Chrome Headless Shell tidak bisa diunduh di lingkungan pengembangan (host diblokir); render perlu diuji di komputer pemilik. Suara Microsoft juga tidak terjangkau di sana. |
 
 ## Uji pemilik (di laptop, dari cabang `pabrik-affiliate`)
@@ -140,6 +157,9 @@ Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
   label "konten diubah atau sintetis" menyala.
 - **A10** Salin teks halaman produk sungguhan dari Shopee atau TikTok Shop, tempel
   di "Isi otomatis", periksa nama, harga, dan fitur yang terisi.
+- **A11** Simpan gaya toko dengan warna sendiri, susun lagi: kartu harga,
+  tombol ajakan, dan sorot hook memakai warnanya. Di Klip jadi, video yang
+  memakai klip AI berlencana "Visual AI".
 - **A7** `python3 tools/pabrik_affiliate.py tools/contoh_produk_affiliate.json`
   dengan foto sendiri: MP4 per varian di Klip jadi, caption di hasil-affiliate.
 
@@ -154,5 +174,5 @@ Nomor sendiri supaya tidak bentrok dengan UJI-LANGSUNG di cabang lain.
 ## Berikutnya
 
 - Jalankan `npm test`, `npm run lint`, `npm run build`, dan render satu contoh.
-- Ide lanjutan: lencana "visual AI" di daftar Klip jadi; waktu kata subtitle dari suara Edge
-  (edge-tts memberi batas kata) supaya lebih pas daripada perkiraan.
+- Ide lanjutan: logo toko di pojok video (dari gaya toko); jadwal unggah dan
+  catatan performa per varian hook supaya hasil uji A/B tercatat.

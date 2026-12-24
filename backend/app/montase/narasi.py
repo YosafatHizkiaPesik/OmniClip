@@ -116,5 +116,6 @@ def hapus_berkas_milik(b: dict) -> None:
     try:
         if jalur.is_relative_to(folder()):
             jalur.unlink(missing_ok=True)
+            jalur.with_suffix(".kata.json").unlink(missing_ok=True)    # batas kata suara Microsoft
     except OSError:
         pass

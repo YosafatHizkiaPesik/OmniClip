@@ -175,11 +175,30 @@ def _synthesize_edge(text: str, out_path: Path, model: str, rate: float,
 
     nada = f"{'+' if pitch >= 0 else '-'}{abs(int(pitch))}Hz"
 
+    kata: list[dict] = []
+
     async def jalan():
-        c = edge_tts.Communicate(text, model, rate=f"{tanda}{abs(persen)}%", pitch=nada)
-        await c.save(str(mp3))
+        # Batas kata dari Microsoft (offset/duration dalam satuan 100 ns) ikut
+        # disimpan: subtitle narasi Montase memakai waktu kata yang sebenarnya,
+        # bukan perkiraan dari panjang huruf.
+        c = edge_tts.Communicate(text, model, rate=f"{tanda}{abs(persen)}%", pitch=nada,
+                                 boundary="WordBoundary")
+        with open(mp3, "wb") as f:
+            async for potong in c.stream():
+                if potong["type"] == "audio":
+                    f.write(potong["data"])
+                elif potong["type"] == "WordBoundary":
+                    mulai = potong["offset"] / 1e7
+                    kata.append({"w": potong["text"], "s": round(mulai, 3),
+                                 "e": round(mulai + potong["duration"] / 1e7, 3)})
 
     asyncio.run(jalan())
+    jalur_kata = out_path.with_suffix(".kata.json")
+    if kata:
+        import json
+        jalur_kata.write_text(json.dumps(kata, ensure_ascii=False), encoding="utf-8")
+    else:
+        jalur_kata.unlink(missing_ok=True)
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(mp3),
                     "-ar", "22050", "-ac", "1", str(out_path)],
                    check=True, timeout=120)

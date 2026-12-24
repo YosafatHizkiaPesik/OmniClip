@@ -307,6 +307,7 @@ class Affiliate(BaseModel):
     hook_ke: int = Field(0, ge=0, le=2)
     musik: str = Field("", max_length=40)       # id bahan audio dari Bahan saya
     subtitle: bool = False
+    gaya_visual: Optional[dict[str, Any]] = None   # warna toko; tidak sah -> bawaan
 
 
 @router.post("/proyek/{proyek_id}/affiliate")
@@ -316,6 +317,37 @@ def affiliate_proyek(proyek_id: str, b: Affiliate):
     if repo.ambil_proyek(profil.kini(), proyek_id) is None:
         raise NotFound("Proyek tidak ditemukan.")
     return {"job_id": affiliate.mulai(proyek_id, b.model_dump())}
+
+
+class GayaToko(BaseModel):
+    nama: str = Field(..., min_length=1, max_length=40)
+    warna_harga: str = Field("#FF3355", pattern="^#[0-9A-Fa-f]{6}$")
+    warna_ajakan: str = Field("#FFB800", pattern="^#[0-9A-Fa-f]{6}$")
+    warna_sorot: str = Field("#FFD400", pattern="^#[0-9A-Fa-f]{6}$")
+    warna_teks: str = Field("#FFFFFF", pattern="^#[0-9A-Fa-f]{6}$")
+    ajakan: str = Field("", max_length=60)
+    platform: str = Field("", pattern="^(|tiktok|shopee|lainnya)$")
+
+
+@router.get("/affiliate/gaya")
+def daftar_gaya_toko():
+    from . import affiliate
+    return {"gaya": affiliate.daftar_gaya(profil.kini()), "bawaan": affiliate.GAYA_BAWAAN}
+
+
+@router.post("/affiliate/gaya")
+def simpan_gaya_toko(b: GayaToko):
+    from . import affiliate
+    try:
+        return {"gaya": affiliate.simpan_gaya(profil.kini(), b.model_dump())}
+    except affiliate.GagalAffiliate as e:
+        raise InvalidInput(str(e)) from e
+
+
+@router.delete("/affiliate/gaya/{nama}")
+def hapus_gaya_toko(nama: str):
+    from . import affiliate
+    return {"gaya": affiliate.hapus_gaya(profil.kini(), nama)}
 
 
 class TeksProduk(BaseModel):

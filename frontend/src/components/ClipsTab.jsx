@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Film, Download, Trash2, RefreshCw, Loader2, AlertTriangle, Layers, X, UploadCloud,
-  Send, Check, Eye, FolderOpen, Search, Play, ExternalLink, MessageSquarePlus,
+  Send, Check, Eye, FolderOpen, Search, Play, ExternalLink, MessageSquarePlus, Bot,
 } from 'lucide-react';
 import {
   apiGet, apiPost, apiDelete, dijalankanDiKomputerIni, downloadToDisk, mediaUrl, kategoriKlip,
@@ -502,6 +502,14 @@ export default function ClipsTab() {
                       {meta.nilai_tambah.cukup ? <Check size={12} /> : <MessageSquarePlus size={12} />}
                       {t('klip.nilai_tambah', { n: meta.nilai_tambah.persen })}
                       {meta.nilai_tambah.cukup ? '' : t('klip.belum_komentar')}
+                    </span>
+                  )}
+                  {/* Konten sintetis (JOB-6): klip memakai video buatan AI atau
+                      suara TTS, jadi label konten sintetis menyala saat diunggah. */}
+                  {(meta.visual_sintetis || meta.suara_sintetis) && (
+                    <span className="tanda" title={t(meta.visual_sintetis ? 'klip.ai_visual_ket' : 'klip.ai_suara_ket')}>
+                      <Bot size={12} />
+                      {t(meta.visual_sintetis ? 'klip.ai_visual' : 'klip.ai_suara')}
                     </span>
                   )}
                   {/* Tayangan, kalau kuncinya disetel dan videonya publik.

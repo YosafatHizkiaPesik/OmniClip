@@ -29,6 +29,8 @@ Bentuk produk.json (jalur berkas relatif terhadap letak JSON-nya):
       "label_ai": true,
       "subtitle": true,                 # subtitle dari teks narasi
       "musik": "musik/santai.mp3",      # musik latar, diredam saat narasi (boleh per produk)
+      "toko": "Toko Ceria",             # gaya visual tersimpan di tab Affiliate (boleh per produk),
+                                        # atau "gaya_visual": {"warna_harga": "#FF3355", ...}
       "produk": [
         {"nama": "Powerbank Mini 10000mAh", "harga": 89000, "harga_coret": 129000,
          "fitur": ["Bisa isi dua HP sekaligus", "Seukuran kartu ATM"],
@@ -190,6 +192,20 @@ def lengkapi_dari_halaman(k: Klien, p: dict, folder: Path) -> dict:
     return hasil
 
 
+def gaya_visual(k: Klien, p: dict, setelan: dict):
+    """Gaya dari JSON (`gaya_visual`), atau gaya toko tersimpan menurut nama (`toko`)."""
+    langsung = p.get("gaya_visual") or setelan.get("gaya_visual")
+    if langsung:
+        return langsung
+    toko = p.get("toko") or setelan.get("toko")
+    if not toko:
+        return None
+    for g in k.get("/montase/affiliate/gaya").get("gaya") or []:
+        if g["nama"].lower() == str(toko).lower():
+            return g
+    raise Gagal(f"Gaya toko \"{toko}\" belum disimpan. Simpan dulu di tab Affiliate, atau tulis gaya_visual.")
+
+
 def buat_produk(k: Klien, p: dict, folder: Path, setelan: dict, keluaran: Path, render: bool) -> list[dict]:
     print(f"\n== {p.get('nama') or p.get('teks_halaman')}")
     p = lengkapi_dari_halaman(k, p, folder)
@@ -213,7 +229,8 @@ def buat_produk(k: Klien, p: dict, folder: Path, setelan: dict, keluaran: Path, 
     dasar = {"produk": produk, "bahan": bahan, "gaya": p.get("gaya", "fitur"),
              "narasi": setelan.get("narasi", True), "suara": setelan.get("suara", ""),
              "label_ai": setelan.get("label_ai", True), "pakai_ai": setelan.get("pakai_ai", True),
-             "musik": musik, "subtitle": bool(setelan.get("subtitle", True))}
+             "musik": musik, "subtitle": bool(setelan.get("subtitle", True)),
+             "gaya_visual": gaya_visual(k, p, setelan)}
     n_varian = max(1, min(3, int(setelan.get("varian_hook") or 1)))
     hasil_semua, naskah, sumber = [], None, "lokal"
     for ke in range(n_varian):

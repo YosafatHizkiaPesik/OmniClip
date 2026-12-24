@@ -17,7 +17,7 @@ import { formatTime } from '../../../utils/timeFormat';
 import { useJobRunner } from '../../../hooks/useJob';
 import JobProgress from '../../../components/JobProgress';
 import {
-  bacaProdukAffiliate, daftarSuara, infoVideoAi, permintaanAffiliate, promptVideoAi, simpanTokenHf,
+  bacaProdukAffiliate, daftarGayaToko, daftarSuara, hapusGayaToko, infoVideoAi, simpanGayaToko, permintaanAffiliate, promptVideoAi, simpanTokenHf,
 } from '../api.js';
 import { DaftarUsulan } from './PanelAsisten.jsx';
 
@@ -190,6 +190,82 @@ function IsiOtomatis({ onIsi }) {
   );
 }
 
+const WARNA_GAYA = ['warna_harga', 'warna_ajakan', 'warna_sorot', 'warna_teks'];
+
+/**
+ * Gaya visual per toko: warna kartu harga, tombol ajakan, sorot hook, dan teks
+ * disimpan dengan nama toko lalu dipilih lagi, supaya video satu toko seragam.
+ */
+function GayaToko({ gaya, onGaya, onPilih }) {
+  const t = useT();
+  const [daftar, setDaftar] = useState([]);
+  const [nama, setNama] = useState('');
+  const [pesan, setPesan] = useState(null);
+  useEffect(() => {
+    daftarGayaToko().then((r) => {
+      setDaftar(r.gaya || []);
+      if (!gaya) onGaya(r.bawaan);
+    }).catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const pilih = (n) => {
+    const g = daftar.find((x) => x.nama === n);
+    if (!g) return;
+    setNama(g.nama);
+    onGaya(Object.fromEntries(WARNA_GAYA.map((k) => [k, g[k]])));
+    onPilih?.(g);
+  };
+  const simpan = async () => {
+    setPesan(null);
+    try {
+      setDaftar(await simpanGayaToko({ nama: nama.trim(), ...gaya }));
+      setPesan(t('montase.affiliate.gaya_tersimpan'));
+    } catch (e) {
+      setPesan(e.message);
+    }
+  };
+  const hapus = async () => {
+    setDaftar(await hapusGayaToko(nama.trim()).catch(() => daftar));
+    setNama('');
+  };
+  if (!gaya) return null;
+  return (
+    <details className="montase-affiliate-gaya">
+      <summary>{t('montase.affiliate.gaya_toko')}</summary>
+      {daftar.length > 0 && (
+        <label className="montase-kolom">
+          <span>{t('montase.affiliate.gaya_pilih')}</span>
+          <select value={daftar.some((x) => x.nama === nama) ? nama : ''} onChange={(e) => pilih(e.target.value)}>
+            <option value="">{t('montase.affiliate.gaya_bawaan')}</option>
+            {daftar.map((g) => <option key={g.nama} value={g.nama}>{g.nama}</option>)}
+          </select>
+        </label>
+      )}
+      <div className="montase-baris-tombol">
+        {WARNA_GAYA.map((k) => (
+          <label key={k} className="montase-kolom">
+            <span>{t(`montase.affiliate.${k}`)}</span>
+            <input type="color" value={gaya[k]} onChange={(e) => onGaya({ ...gaya, [k]: e.target.value.toUpperCase() })} />
+          </label>
+        ))}
+      </div>
+      <div className="montase-baris-tombol">
+        <label className="montase-kolom">
+          <span>{t('montase.affiliate.gaya_nama')}</span>
+          <input value={nama} maxLength={40} onChange={(e) => setNama(e.target.value)} />
+        </label>
+        <button type="button" className="btn-secondary" onClick={simpan} disabled={!nama.trim()}>
+          {t('montase.affiliate.gaya_simpan')}
+        </button>
+        {daftar.some((x) => x.nama === nama) && (
+          <button type="button" className="btn-secondary" onClick={hapus}>{t('montase.affiliate.gaya_hapus')}</button>
+        )}
+      </div>
+      {pesan && <p className="montase-petunjuk">{pesan}</p>}
+    </details>
+  );
+}
+
 export default function PanelAffiliate({
   proyekId, bahan, fps, usulan, onUsulan, onTerima, onTolak, onSimpanDulu, onMuatUlang,
 }) {
@@ -200,6 +276,7 @@ export default function PanelAffiliate({
   const [narasi, setNarasi] = useState(true);
   const [labelAi, setLabelAi] = useState(true);
   const [musik, setMusik] = useState('');
+  const [gayaVisual, setGayaVisual] = useState(null);
   const [subtitle, setSubtitle] = useState(true);
   const [suara, setSuara] = useState('');
   const [daftar, setDaftar] = useState([]);
@@ -265,6 +342,7 @@ export default function PanelAffiliate({
     await onSimpanDulu();
     kerja.run(`/montase/proyek/${proyekId}/affiliate`, {
       produk, bahan: urutPilih, gaya, narasi, suara, label_ai: labelAi, musik, subtitle: narasi && subtitle,
+      gaya_visual: gayaVisual,
       naskah_tempel: modeTempel && !lanjutan.naskah ? tempel : '',
       ...lanjutan,
     }).catch((e) => setGalat(e.message));
@@ -313,6 +391,10 @@ export default function PanelAffiliate({
         <h3><span><ShoppingBag size={13} /> {t('montase.affiliate.judul')}</span></h3>
         <p className="montase-petunjuk">{t('montase.affiliate.ket')}</p>
         <IsiOtomatis onIsi={isiDari} />
+        <GayaToko gaya={gayaVisual} onGaya={setGayaVisual}
+                  onPilih={(g) => setForm((f) => ({
+                    ...f, ajakan: f.ajakan || g.ajakan || '', platform: g.platform || f.platform,
+                  }))} />
         <label className="montase-kolom">
           <span>{t('montase.affiliate.nama')}</span>
           <input value={form.nama} maxLength={80} onChange={ubah('nama')} placeholder={t('montase.affiliate.nama_contoh')} />

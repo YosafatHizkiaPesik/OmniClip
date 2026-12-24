@@ -289,6 +289,53 @@ class BacaTeksProduk(unittest.TestCase):
         self.assertTrue(catatan)
 
 
+class BatasKata(unittest.TestCase):
+    def test_waktu_dari_suara_microsoft_bila_jumlah_kata_cocok(self):
+        seg = [{"jenis": "hook", "narasi": "Bisa isi dua HP."}]
+        batas = {0: [{"w": "Bisa", "s": 0.1, "e": 0.3}, {"w": "isi", "s": 0.35, "e": 0.5},
+                     {"w": "dua", "s": 0.9, "e": 1.1}, {"w": "HP", "s": 1.2, "e": 1.6}]}
+        pot = A.potongan_subtitle(seg, {0: {"durasi": 2.0}}, [30], 30, batas)
+        kata = pot[0]["kata"]
+        self.assertEqual(pot[0]["mulai"], 30 + 3)               # 0,1 dtk -> bingkai 3 sesudah adegan
+        self.assertEqual([k["w"] for k in kata], ["Bisa", "isi", "dua", "HP."])   # tanda baca naskah tetap
+        self.assertEqual(kata[2]["t"], 27 - 3)                  # 0,9 dtk = bingkai 27, relatif ke awal potongan
+
+    def test_jumlah_tidak_cocok_jatuh_ke_perkiraan(self):
+        w = A._waktu_kata(["a", "bb", "c."], [{"s": 0, "e": 1}], 3.0)
+        self.assertEqual(len(w), 3)
+        self.assertAlmostEqual(w[-1][1], 3.0)
+
+
+class GayaToko(unittest.TestCase):
+    def test_warna_tidak_sah_diganti_bawaan(self):
+        g = A.gaya_dari_payload({"warna_harga": "#00aa00", "warna_ajakan": "merah", "lain": "x"})
+        self.assertEqual(g["warna_harga"], "#00AA00")
+        self.assertEqual(g["warna_ajakan"], A.WARNA_AJAKAN)
+        self.assertNotIn("lain", g)
+
+    def test_simpan_timpa_dan_hapus_per_profil(self):
+        simpanan = {}
+        with mock.patch("app.repos.settings.get", side_effect=lambda k, d="": simpanan.get(k, d)), \
+             mock.patch("app.repos.settings.set_value", side_effect=lambda k, v: simpanan.__setitem__(k, v)):
+            A.simpan_gaya(1, {"nama": "Toko Ceria", "warna_harga": "#123456"})
+            A.simpan_gaya(1, {"nama": "toko ceria", "warna_harga": "#654321", "platform": "shopee"})
+            A.simpan_gaya(2, {"nama": "Lain"})
+            self.assertEqual([(g["nama"], g["warna_harga"], g["platform"]) for g in A.daftar_gaya(1)],
+                             [("toko ceria", "#654321", "shopee")])
+            self.assertEqual(A.hapus_gaya(1, "TOKO CERIA"), [])
+            self.assertEqual(len(A.daftar_gaya(2)), 1)
+            with self.assertRaises(A.GagalAffiliate):
+                A.simpan_gaya(1, {"nama": " "})
+
+    def test_warna_toko_dipakai_di_animasi(self):
+        n = A.naskah_lokal(PRODUK, ["g1"], "fitur")
+        gv = A.gaya_dari_payload({"warna_harga": "#111111", "warna_ajakan": "#222222", "warna_sorot": "#333333"})
+        ops = {o.get("komponen"): o for o in A.susun_operasi(DOK, n, [FOTO], PRODUK, gaya_visual=gv)}
+        self.assertEqual(ops["ko_kartu_harga"]["props"]["warna"], "#111111")
+        self.assertEqual(ops["ko_ajakan_beli"]["props"]["warna"], "#222222")
+        self.assertEqual(ops["ko_judul_kinetik"]["props"]["sorot"], "#333333")
+
+
 class Pekerjaan(unittest.TestCase):
     def _jalankan(self, payload=None, ai=None):
         ctx = mock.Mock(cancelled=False, payload={

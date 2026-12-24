@@ -725,14 +725,45 @@ def operasi_musik(musik: dict, mulai: int, durasi: int, selang: list[tuple[int, 
     return ops
 
 
+def _waktu_kata(daftar: list[str], batas: list[dict], panjang_detik: float) -> list[tuple[float, float]]:
+    """
+    Waktu (detik) tiap kata naskah. Dari batas kata Microsoft bila jumlahnya
+    cocok dengan kata naskah (batasnya tanpa tanda baca, jadi teks naskah yang
+    tetap ditampilkan); selain itu perkiraan sebanding panjang huruf.
+    """
+    if batas and len(batas) == len(daftar):
+        return [(float(b["s"]), float(b["e"])) for b in batas]
+    bobot = [len(w) + 1 + (3 if w[-1] in ".,!?;:" else 0) for w in daftar]
+    total = float(sum(bobot)) or 1.0
+    hasil, t = [], 0.0
+    for b in bobot:
+        u = t + panjang_detik * b / total
+        hasil.append((t, u))
+        t = u
+    return hasil
+
+
+def baca_batas_kata(pid: int, nar: dict) -> list[dict]:
+    """Batas kata yang disimpan `tts.py` di samping WAV narasi (suara Microsoft)."""
+    from . import bahan as bahan_svc
+    jalur = bahan_svc.jalur_asli(pid, nar.get("id") or "")
+    if jalur is None:
+        return []
+    try:
+        data = json.loads(jalur.with_suffix(".kata.json").read_text(encoding="utf-8"))
+        return [b for b in data if isinstance(b, dict) and "s" in b and "e" in b]
+    except (OSError, ValueError):
+        return []
+
+
 def potongan_subtitle(segmen: list[dict], narasi_bahan: dict[int, dict], mulai_segmen: list[int],
-                      fps: int) -> list[dict]:
+                      fps: int, batas_kata: Optional[dict[int, list[dict]]] = None) -> list[dict]:
     """
     Subtitle dari TEKS narasi, bukan dari Whisper: teksnya sudah kita tulis
     sendiri, jadi mentranskrip ulang suara TTS hanya membuang waktu dan bisa
-    salah dengar. Waktu kata diperkirakan sebanding panjang hurufnya (plus jeda
-    untuk tanda baca) di sepanjang berkas narasinya; dipotong dengan aturan
-    yang sama dengan subtitle otomatis (`subtitle.potong`).
+    salah dengar. Waktu kata dari batas kata suara Microsoft bila ada
+    (`batas_kata`), selain itu diperkirakan; dipotong dengan aturan yang sama
+    dengan subtitle otomatis (`subtitle.potong`).
     """
     from .subtitle import potong
     kata: list[dict] = []
@@ -741,23 +772,79 @@ def potongan_subtitle(segmen: list[dict], narasi_bahan: dict[int, dict], mulai_s
         if not nar or not nar.get("durasi") or not s.get("narasi"):
             continue
         daftar = s["narasi"].split()
-        bobot = [len(w) + 1 + (3 if w[-1] in ".,!?;:" else 0) for w in daftar]
-        total = float(sum(bobot)) or 1.0
-        panjang = float(nar["durasi"]) * fps
-        t = float(mulai_segmen[k])
-        for w, b in zip(daftar, bobot):
-            u = t + panjang * b / total
-            kata.append({"w": w, "t": round(t), "u": max(round(t) + 1, round(u)), "i": k})
-            t = u
+        awal = mulai_segmen[k]
+        for w, (a, b) in zip(daftar, _waktu_kata(daftar, (batas_kata or {}).get(k) or [], float(nar["durasi"]))):
+            t0 = awal + round(a * fps)
+            kata.append({"w": w, "t": t0, "u": max(t0 + 1, awal + round(b * fps)), "i": k})
     return potong(kata, fps) if kata else []
+
+
+# --- gaya visual per toko ------------------------------------------------------------
+#
+# Video dari toko atau merek yang sama sebaiknya terlihat sama: warna kartu
+# harga, tombol ajakan, dan sorot hook disimpan sekali per toko lalu dipilih
+# saat menyusun. Disimpan per profil di setelan (`affiliate.gaya.<profil>`).
+
+GAYA_BAWAAN = {"warna_harga": WARNA_HARGA, "warna_ajakan": WARNA_AJAKAN, "warna_sorot": "#FFD400",
+               "warna_teks": "#FFFFFF"}
+_HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
+BATAS_GAYA = 30
+
+
+def gaya_dari_payload(g) -> dict:
+    """Gaya dari permintaan: warna yang tidak sah diganti bawaan, kolom lain dibuang."""
+    hasil = dict(GAYA_BAWAAN)
+    if isinstance(g, dict):
+        for k in GAYA_BAWAAN:
+            v = str(g.get(k) or "")
+            if _HEX.match(v):
+                hasil[k] = v.upper()
+    return hasil
+
+
+def _kunci_gaya(pid: int) -> str:
+    return f"affiliate.gaya.{pid}"
+
+
+def daftar_gaya(pid: int) -> list[dict]:
+    from ..repos import settings as settings_repo
+    try:
+        data = json.loads(settings_repo.get(_kunci_gaya(pid), "") or "[]")
+    except ValueError:
+        return []
+    return [g for g in data if isinstance(g, dict) and g.get("nama")]
+
+
+def simpan_gaya(pid: int, g: dict) -> list[dict]:
+    """Tambah atau timpa (menurut nama) satu gaya toko."""
+    from ..repos import settings as settings_repo
+    nama = _rapi(g.get("nama"), 40)
+    if not nama:
+        raise GagalAffiliate("Beri nama gayanya, misalnya nama toko.")
+    baru = {"nama": nama, **gaya_dari_payload(g),
+            "ajakan": _hapus_titik(_rapi(g.get("ajakan"), 60)),
+            "platform": g.get("platform") if g.get("platform") in PLATFORM else ""}
+    daftar = [x for x in daftar_gaya(pid) if x["nama"].lower() != nama.lower()]
+    daftar = ([baru] + daftar)[:BATAS_GAYA]
+    settings_repo.set_value(_kunci_gaya(pid), json.dumps(daftar, ensure_ascii=False))
+    return daftar
+
+
+def hapus_gaya(pid: int, nama: str) -> list[dict]:
+    from ..repos import settings as settings_repo
+    daftar = [x for x in daftar_gaya(pid) if x["nama"].lower() != (nama or "").lower()]
+    settings_repo.set_value(_kunci_gaya(pid), json.dumps(daftar, ensure_ascii=False))
+    return daftar
 
 
 def susun_operasi(dokumen: dict, naskah: dict, visual: list[dict], produk: dict, *,
                   narasi_bahan: Optional[dict[int, dict]] = None, suara: str = "",
                   label_ai: bool = True, musik: Optional[dict] = None,
-                  subtitle: bool = False) -> list[dict]:
+                  subtitle: bool = False, batas_kata: Optional[dict[int, list[dict]]] = None,
+                  gaya_visual: Optional[dict] = None) -> list[dict]:
     fps = dokumen["kanvas"]["fps"]
     narasi_bahan = narasi_bahan or {}
+    gv = gaya_visual or dict(GAYA_BAWAAN)
     t0 = t = _ujung_video(dokumen)
     posisi: dict[str, int] = {}
     ops: list[dict] = []
@@ -791,17 +878,17 @@ def susun_operasi(dokumen: dict, naskah: dict, visual: list[dict], produk: dict,
         if s["jenis"] == "hook":
             op(jenis="animasi", kelompok=kel, label=f"Hook: {s['teks_layar']}", alasan=s["alasan"],
                komponen="ko_judul_kinetik", mulai=t, durasi=durasi,
-               props={"teks": s["teks_layar"][:80], "warna": "#FFFFFF", "sorot": "#FFD400",
+               props={"teks": s["teks_layar"][:80], "warna": gv["warna_teks"], "sorot": gv["warna_sorot"],
                       "ukuran": 110, "jeda": 5})
         elif s["jenis"] == "harga":
             op(jenis="animasi", kelompok=kel, label=f"Kartu harga {produk['harga']}", alasan=s["alasan"],
                komponen="ko_kartu_harga", mulai=t, durasi=durasi,
                props={"harga": produk["harga"], "coret": produk["harga_coret"], "label": s["teks_layar"][:40],
-                      "warna": WARNA_HARGA})
+                      "warna": gv["warna_harga"]})
         elif s["jenis"] == "ajakan":
             op(jenis="animasi", kelompok=kel, label=f"Ajakan: {s['teks_layar']}", alasan=s["alasan"],
                komponen="ko_ajakan_beli", mulai=t, durasi=durasi,
-               props={"teks": s["teks_layar"][:40], "ikon": "keranjang", "warna": WARNA_AJAKAN})
+               props={"teks": s["teks_layar"][:40], "ikon": "keranjang", "warna": gv["warna_ajakan"]})
         elif s["teks_layar"]:
             op(jenis="teks", kelompok=kel, label=s["teks_layar"], alasan=s["alasan"],
                teks=s["teks_layar"], mulai=t, durasi=durasi)
@@ -815,7 +902,7 @@ def susun_operasi(dokumen: dict, naskah: dict, visual: list[dict], produk: dict,
             op(jenis="audio", kelompok="Musik", label=f"Musik: {musik.get('nama') or musik['id']}",
                alasan="Musik latar dari pustakamu, diredam otomatis saat narasi.", **m)
     if subtitle:
-        potongan = potongan_subtitle(naskah["segmen"], narasi_bahan, mulai_segmen, fps)
+        potongan = potongan_subtitle(naskah["segmen"], narasi_bahan, mulai_segmen, fps, batas_kata)
         if potongan:
             op(jenis="subtitle", kelompok="Subtitle", label=f"Subtitle ({len(potongan)} potongan)",
                alasan="Subtitle dari teks narasi; banyak orang menonton tanpa suara.", potongan=potongan)
@@ -923,9 +1010,11 @@ def run_affiliate(ctx):
             musik = None
     if p.get("subtitle") and not narasi_bahan:
         peringatan.append("Subtitle dibuat dari narasi, jadi tidak ada karena narasinya tidak terbentuk.")
+    batas_kata = {k: baca_batas_kata(pid, n) for k, n in narasi_bahan.items()} if p.get("subtitle") else {}
     operasi = susun_operasi(dokumen, naskah, visual, produk, narasi_bahan=narasi_bahan, suara=suara,
                             label_ai=bool(p.get("label_ai", True)), musik=musik,
-                            subtitle=bool(p.get("subtitle")))
+                            subtitle=bool(p.get("subtitle")), batas_kata=batas_kata,
+                            gaya_visual=gaya_dari_payload(p.get("gaya_visual")))
     return {"operasi": operasi, "naskah": naskah, "terbit": naskah["terbit"], "sumber": sumber,
             "model": model, "hook_varian": naskah.get("hook_varian") or [], "hook_ke": hook_ke,
             "peringatan": list(dict.fromkeys(peringatan))}

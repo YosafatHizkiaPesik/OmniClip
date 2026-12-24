@@ -43,6 +43,9 @@ export const permintaanClaude = (isi) => apiPost('/montase/komponen/permintaan-c
 export const permintaanAffiliate = (isi) => apiPost('/montase/affiliate/permintaan-claude', isi);
 export const infoVideoAi = () => apiGet('/montase/video-ai');
 export const bacaProdukAffiliate = (teks) => apiPost('/montase/affiliate/baca-produk', { teks });
+export const daftarGayaToko = () => apiGet('/montase/affiliate/gaya');
+export const simpanGayaToko = (gaya) => apiPost('/montase/affiliate/gaya', gaya).then((r) => r.gaya);
+export const hapusGayaToko = (nama) => apiDelete(`/montase/affiliate/gaya/${encodeURIComponent(nama)}`).then((r) => r.gaya);
 export const promptVideoAi = (isi) => apiPost('/montase/video-ai/prompt', isi).then((r) => r.prompt);
 export const simpanTokenHf = (token) => apiPost('/montase/video-ai/token', { token });
 export const ALAMAT_PAKET_CLAUDE = '/api/montase/komponen/paket-claude';
